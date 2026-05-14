@@ -2,28 +2,28 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.api.routes.academic_years import router as academic_years_router
+from app.api.routes.audit_logs import router as audit_logs_router
+from app.api.routes.auth import router as auth_router
+from app.api.routes.chat import router as chat_router
+from app.api.routes.chat_history import router as chat_history_router
+from app.api.routes.chat_limits import router as chat_limits_router
+from app.api.routes.class_migrations import router as class_migrations_router
+from app.api.routes.classes import router as classes_router
+from app.api.routes.dashboards import router as dashboards_router
+from app.api.routes.exports import router as exports_router
+from app.api.routes.files import router as files_router
+from app.api.routes.moderation import router as moderation_router
+from app.api.routes.module_processing import router as module_processing_router
+from app.api.routes.modules import router as modules_router
+from app.api.routes.notifications import router as notifications_router
+from app.api.routes.students import router as students_router
+from app.api.routes.subjects import router as subjects_router
+from app.api.routes.teachers import router as teachers_router
+from app.api.routes.teaching_assignments import router as teaching_assignments_router
+from app.api.routes.users import router as users_router
 from app.common.health import build_health_response
 from app.common.responses import HealthResponse
-from app.domains.academic_years.router import router as academic_years_router
-from app.domains.audit_logs.router import router as audit_logs_router
-from app.domains.auth.router import router as auth_router
-from app.domains.chat.router import router as chat_router
-from app.domains.chat_history.router import router as chat_history_router
-from app.domains.chat_limits.router import router as chat_limits_router
-from app.domains.class_migrations.router import router as class_migrations_router
-from app.domains.classes.router import router as classes_router
-from app.domains.dashboards.router import router as dashboards_router
-from app.domains.exports.router import router as exports_router
-from app.domains.files.router import router as files_router
-from app.domains.moderation.router import router as moderation_router
-from app.domains.module_processing.router import router as module_processing_router
-from app.domains.modules.router import router as modules_router
-from app.domains.notifications.router import router as notifications_router
-from app.domains.students.router import router as students_router
-from app.domains.subjects.router import router as subjects_router
-from app.domains.teachers.router import router as teachers_router
-from app.domains.teaching_assignments.router import router as teaching_assignments_router
-from app.domains.users.router import router as users_router
 
 api_router = APIRouter()
 

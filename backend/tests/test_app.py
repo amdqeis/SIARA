@@ -1,28 +1,48 @@
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import inspect
 
+from app.api.routes.auth import router as new_auth_router
+from app.db import import_models as _import_models  # noqa: F401
+from app.db.base import Base
 from app.main import app
+from app.models.auth.repository import AuthRepository as ModelAuthRepository
+from app.models.auth.router import router as model_auth_router
+from app.models.auth.service import AuthService as ModelAuthService
+from app.models.chat.models import ChatMessage, ChatSession
+from app.models.class_migrations.models import ClassMigration
+from app.models.classes.models import SchoolClass
+from app.models.module_processing.models import ModuleChunk
+from app.models.modules.models import LearningModule
+from app.models.teachers.models import Teacher
+from app.repositories.auth import AuthRepository
+from app.services.auth import AuthService
 
-client = TestClient(app)
 
-
-def test_root_health() -> None:
-    response = client.get("/health")
+@pytest.mark.anyio
+async def test_root_health() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/health")
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
 
 
-def test_api_health() -> None:
-    response = client.get("/api/v1/health")
+@pytest.mark.anyio
+async def test_api_health() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/v1/health")
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
 
 
-def test_openapi_contains_srs_routes() -> None:
-    response = client.get("/openapi.json")
+@pytest.mark.anyio
+async def test_openapi_contains_srs_routes() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/openapi.json")
 
     assert response.status_code == 200
     paths = response.json()["paths"]
@@ -32,14 +52,66 @@ def test_openapi_contains_srs_routes() -> None:
     assert "/api/v1/exports/chat-history/pdf" in paths
 
 
-def test_placeholder_endpoint_returns_standard_501() -> None:
-    response = client.post(
-        "/api/v1/auth/login",
-        json={"email": "student@example.com", "password": "secret"},
-    )
+@pytest.mark.anyio
+async def test_placeholder_endpoint_returns_standard_501() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/auth/login",
+            json={"email": "student@example.com", "password": "secret"},
+        )
 
     assert response.status_code == 501
     body = response.json()
     assert body["success"] is False
     assert body["error"]["code"] == "FEATURE_NOT_IMPLEMENTED"
     assert body["error"]["feature"] == "FR-AUTH-001"
+
+
+def test_model_package_exports_remain_compatible() -> None:
+    assert model_auth_router is new_auth_router
+    assert ModelAuthService is AuthService
+    assert ModelAuthRepository is AuthRepository
+
+
+def test_metadata_registers_all_expected_tables() -> None:
+    expected_tables = {
+        "academic_years",
+        "audit_logs",
+        "chat_limits",
+        "chat_messages",
+        "chat_sessions",
+        "class_migrations",
+        "class_subjects",
+        "classes",
+        "export_logs",
+        "module_chunks",
+        "modules",
+        "students",
+        "subjects",
+        "teachers",
+        "teaching_assignments",
+        "users",
+    }
+
+    assert expected_tables.issubset(Base.metadata.tables)
+
+
+def test_relationships_are_configured() -> None:
+    school_class_relationships = inspect(SchoolClass).relationships
+    teacher_relationships = inspect(Teacher).relationships
+    class_migration_relationships = inspect(ClassMigration).relationships
+    chat_session_relationships = inspect(ChatSession).relationships
+    learning_module_relationships = inspect(LearningModule).relationships
+    chat_message_relationships = inspect(ChatMessage).relationships
+    module_chunk_relationships = inspect(ModuleChunk).relationships
+
+    assert school_class_relationships["homeroom_teacher"].mapper.class_ is Teacher
+    assert teacher_relationships["homeroom_of_classes"].mapper.class_ is SchoolClass
+    assert class_migration_relationships["from_class"].mapper.class_ is SchoolClass
+    assert class_migration_relationships["to_class"].mapper.class_ is SchoolClass
+    assert chat_session_relationships["messages"].mapper.class_ is ChatMessage
+    assert learning_module_relationships["chunks"].mapper.class_ is ModuleChunk
+    assert chat_message_relationships["chat_session"].mapper.class_ is ChatSession
+    assert module_chunk_relationships["module"].mapper.class_ is LearningModule
+    assert "delete-orphan" in chat_session_relationships["messages"].cascade
+    assert "delete-orphan" in learning_module_relationships["chunks"].cascade
