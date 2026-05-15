@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-from app.models.academic_years import models as academic_year_models  # noqa: F401
-from app.models.audit_logs import models as audit_log_models  # noqa: F401
-from app.models.chat import models as chat_models  # noqa: F401
-from app.models.chat_limits import models as chat_limit_models  # noqa: F401
-from app.models.class_migrations import models as class_migration_models  # noqa: F401
-from app.models.classes import models as class_models  # noqa: F401
-from app.models.exports import models as export_models  # noqa: F401
-from app.models.module_processing import models as module_processing_models  # noqa: F401
-from app.models.modules import models as module_models  # noqa: F401
-from app.models.students import models as student_models  # noqa: F401
-from app.models.subjects import models as subject_models  # noqa: F401
-from app.models.teachers import models as teacher_models  # noqa: F401
-from app.models.teaching_assignments import models as teaching_assignment_models  # noqa: F401
-from app.models.users import models as user_models  # noqa: F401
+import app.models.academic_years  # noqa: F401
+import app.models.audit_logs  # noqa: F401
+import app.models.chat  # noqa: F401
+import app.models.chat_limits  # noqa: F401
+import app.models.class_migrations  # noqa: F401
+import app.models.classes  # noqa: F401
+import app.models.exports  # noqa: F401
+import app.models.module_processing  # noqa: F401
+import app.models.modules  # noqa: F401
+import app.models.students  # noqa: F401
+import app.models.subjects  # noqa: F401
+import app.models.teachers  # noqa: F401
+import app.models.teaching_assignments  # noqa: F401
+import app.models.users  # noqa: F401

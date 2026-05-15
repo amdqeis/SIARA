@@ -1,1 +1,0 @@
-"""Class migrations domain."""

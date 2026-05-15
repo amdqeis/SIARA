@@ -6,7 +6,7 @@ from fastapi import APIRouter, status
 
 from app.common.placeholders import not_implemented
 from app.common.responses import ErrorResponse
-from app.models.chat.schemas import ChatMessageCreate, ChatSessionCreate
+from app.schemas.chat import ChatMessageCreate, ChatSessionCreate
 
 router = APIRouter(responses={status.HTTP_501_NOT_IMPLEMENTED: {"model": ErrorResponse}})
 

@@ -6,7 +6,7 @@ from fastapi import APIRouter, status
 
 from app.common.placeholders import not_implemented
 from app.common.responses import ErrorResponse
-from app.models.academic_years.schemas import AcademicYearCreate, AcademicYearUpdate
+from app.schemas.academic_years import AcademicYearCreate, AcademicYearUpdate
 
 router = APIRouter(responses={status.HTTP_501_NOT_IMPLEMENTED: {"model": ErrorResponse}})
 

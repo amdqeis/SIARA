@@ -6,7 +6,7 @@ from fastapi import APIRouter, status
 
 from app.common.placeholders import not_implemented
 from app.common.responses import ErrorResponse
-from app.models.subjects.schemas import ClassSubjectCreate, SubjectCreate, SubjectUpdate
+from app.schemas.subjects import ClassSubjectCreate, SubjectCreate, SubjectUpdate
 
 router = APIRouter(responses={status.HTTP_501_NOT_IMPLEMENTED: {"model": ErrorResponse}})
 

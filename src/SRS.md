@@ -1564,12 +1564,12 @@ Tanggal
 Stack yang direkomendasikan:
 
 ```text
-Frontend: Next.js / React
-Backend: FastAPI / Express / Laravel
+Frontend: Vue
+Backend: FastAPI
 Database: PostgreSQL
 File Storage: Local Storage / S3-compatible Storage
-AI Service: OpenAI / Gemini / LLM lain
-Vector Database: PostgreSQL + pgvector / Qdrant / Pinecone
+AI Service: Gemini
+Vector Database: PostgreSQL + pgvector
 ```
 
 Untuk tahap awal, pilihan praktis adalah PostgreSQL + pgvector karena data utama dan embedding dapat disimpan dalam satu database.

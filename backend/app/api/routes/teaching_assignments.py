@@ -6,7 +6,7 @@ from fastapi import APIRouter, status
 
 from app.common.placeholders import not_implemented
 from app.common.responses import ErrorResponse
-from app.models.teaching_assignments.schemas import (
+from app.schemas.teaching_assignments import (
     TeachingAssignmentCreate,
     TeachingAssignmentUpdate,
 )

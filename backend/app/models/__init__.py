@@ -1,1 +1,1 @@
-"""Feature domains."""
+"""SQLAlchemy ORM model modules."""

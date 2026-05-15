@@ -4,20 +4,21 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import inspect
 
-from app.api.routes.auth import router as new_auth_router
+import app.models.academic_years  # noqa: F401
+import app.models.chat  # noqa: F401
+import app.models.classes  # noqa: F401
 from app.db import import_models as _import_models  # noqa: F401
 from app.db.base import Base
 from app.main import app
-from app.models.auth.repository import AuthRepository as ModelAuthRepository
-from app.models.auth.router import router as model_auth_router
-from app.models.auth.service import AuthService as ModelAuthService
-from app.models.chat.models import ChatMessage, ChatSession
-from app.models.class_migrations.models import ClassMigration
-from app.models.classes.models import SchoolClass
-from app.models.module_processing.models import ModuleChunk
-from app.models.modules.models import LearningModule
-from app.models.teachers.models import Teacher
+from app.api.routes.auth import router as auth_router
+from app.models.chat import ChatMessage, ChatSession
+from app.models.class_migrations import ClassMigration
+from app.models.classes import SchoolClass
+from app.models.module_processing import ModuleChunk
+from app.models.modules import LearningModule
+from app.models.teachers import Teacher
 from app.repositories.auth import AuthRepository
+from app.schemas.auth import LoginRequest
 from app.services.auth import AuthService
 
 
@@ -67,10 +68,12 @@ async def test_placeholder_endpoint_returns_standard_501() -> None:
     assert body["error"]["feature"] == "FR-AUTH-001"
 
 
-def test_model_package_exports_remain_compatible() -> None:
-    assert model_auth_router is new_auth_router
-    assert ModelAuthService is AuthService
-    assert ModelAuthRepository is AuthRepository
+def test_refactored_modules_import_cleanly() -> None:
+    assert auth_router.routes
+    assert SchoolClass.__module__ == "app.models.classes"
+    assert LoginRequest.__module__ == "app.schemas.auth"
+    assert AuthRepository.__module__ == "app.repositories.auth"
+    assert AuthService.__module__ == "app.services.auth"
 
 
 def test_metadata_registers_all_expected_tables() -> None:

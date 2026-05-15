@@ -6,7 +6,7 @@ from fastapi import APIRouter, status
 
 from app.common.placeholders import not_implemented
 from app.common.responses import ErrorResponse
-from app.models.chat_limits.schemas import ChatLimitCreate, ChatLimitUpdate
+from app.schemas.chat_limits import ChatLimitCreate, ChatLimitUpdate
 
 router = APIRouter(responses={status.HTTP_501_NOT_IMPLEMENTED: {"model": ErrorResponse}})
 

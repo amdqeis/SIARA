@@ -4,7 +4,7 @@ from fastapi import APIRouter, status
 
 from app.common.placeholders import not_implemented
 from app.common.responses import ErrorResponse
-from app.models.moderation.schemas import ModerationCheckRequest
+from app.schemas.moderation import ModerationCheckRequest
 
 router = APIRouter(responses={status.HTTP_501_NOT_IMPLEMENTED: {"model": ErrorResponse}})
 
