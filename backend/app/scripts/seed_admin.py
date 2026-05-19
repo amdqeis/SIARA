@@ -8,7 +8,12 @@ from app.core.config import get_settings
 from app.core.constants import UserRole
 from app.core.exceptions import BadRequestError
 from app.core.security import hash_password
+<<<<<<< HEAD
 from app.db.session import _get_session_factory
+=======
+from app.db import import_models as _import_models  # noqa: F401
+from app.db.session import AsyncSessionLocal
+>>>>>>> 5e8b581110e87de99fa9cdc72b6c01199b7fb2d6
 from app.models.users import User
 
 

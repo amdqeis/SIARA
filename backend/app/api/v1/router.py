@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from app.api.routes.academic_years import router as academic_years_router
 from app.api.routes.audit_logs import router as audit_logs_router
@@ -31,6 +32,18 @@ api_router = APIRouter()
 @api_router.get("/health", response_model=HealthResponse, tags=["health"])
 async def health() -> HealthResponse:
     return build_health_response()
+
+
+class GeminiTestRequest(BaseModel):
+    question: str
+    context: list[str] = []
+
+@api_router.post("/gemini-test", tags=["test (development)"])
+async def test_gemini(payload: GeminiTestRequest) -> dict[str, str]:
+    from app.integrations.ai.client import GeminiAIClient
+    client = GeminiAIClient()
+    answer = await client.generate_answer(payload.question, payload.context)
+    return {"answer": answer}
 
 
 api_router.include_router(auth_router, prefix="/auth", tags=["auth"])
