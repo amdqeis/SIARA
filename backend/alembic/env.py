@@ -9,6 +9,7 @@ from alembic import context
 from app.core.config import get_settings
 from app.db import import_models  # noqa: F401
 from app.db.base import Base
+from app.db.session import _normalize_database_url
 
 config = context.config
 
@@ -18,8 +19,9 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+
 def get_url() -> str:
-    return get_settings().database_url
+    return _normalize_database_url(get_settings().database_url)
 
 
 def run_migrations_offline() -> None:

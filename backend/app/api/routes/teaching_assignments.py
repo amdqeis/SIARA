@@ -73,5 +73,10 @@ async def list_my_teaching_assignments(
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
-    rows = await service.list_rows(TeachingAssignment)
-    return SuccessResponse(data={"items": rows, "user_id": current_user.id})
+    teacher = await service._teacher_for_user(current_user.id)
+    return SuccessResponse(
+        data=await service.list_rows_paginated(
+            TeachingAssignment,
+            filters=[TeachingAssignment.teacher_id == teacher.id],
+        )
+    )

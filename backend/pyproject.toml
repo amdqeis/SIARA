@@ -17,6 +17,7 @@ dependencies = [
     "reportlab>=4.4.0",
     "sqlalchemy[asyncio]>=2.0.44",
     "uvicorn[standard]>=0.38.0",
+    "psycopg2>=2.9.12",
 ]
 
 [dependency-groups]

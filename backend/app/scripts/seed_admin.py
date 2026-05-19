@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.core.constants import UserRole
 from app.core.exceptions import BadRequestError
 from app.core.security import hash_password
-from app.db.session import AsyncSessionLocal
+from app.db.session import _get_session_factory
 from app.models.users import User
 
 
@@ -17,7 +17,7 @@ async def seed_admin() -> None:
     if not settings.admin_email or not settings.admin_password:
         raise BadRequestError("ADMIN_EMAIL dan ADMIN_PASSWORD wajib diset untuk seed admin.")
 
-    async with AsyncSessionLocal() as session:
+    async with _get_session_factory()() as session:
         existing = await session.scalar(
             select(User).where(User.email == settings.admin_email.lower())
         )

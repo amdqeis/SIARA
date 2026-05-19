@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.api.routes.deps import get_mvp_service
 from app.common.responses import SuccessResponse
@@ -17,11 +17,23 @@ router = APIRouter()
 
 @router.get("/teacher/modules", response_model=SuccessResponse)
 async def list_teacher_modules(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    sort_by: str | None = Query(default=None),
+    sort_direction: str = Query(default="desc"),
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
+    teacher = await service._teacher_for_user(current_user.id)
     return SuccessResponse(
-        data={"items": await service.list_rows(LearningModule), "user_id": current_user.id}
+        data=await service.list_rows_paginated(
+            LearningModule,
+            page=page,
+            page_size=page_size,
+            filters=[LearningModule.teacher_id == teacher.id],
+            sort_by=sort_by,
+            sort_direction=sort_direction,
+        )
     )
 
 

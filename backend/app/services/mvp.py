@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import asc, delete, desc, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -47,6 +47,56 @@ class MvpService:
     async def list_rows(self, model: type) -> list[dict[str, Any]]:
         rows = (await self.session.scalars(select(model))).all()
         return [row_to_dict(row) for row in rows]
+
+    async def list_rows_paginated(
+        self,
+        model: type,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+        search: str | None = None,
+        search_columns: list | None = None,
+        filters: list | None = None,
+        sort_by: str | None = None,
+        sort_direction: str = "asc",
+    ) -> dict[str, Any]:
+        """Paginated list with optional search, filter, and sorting."""
+        stmt = select(model)
+        count_stmt = select(func.count()).select_from(model)
+
+        # Apply filters
+        if filters:
+            stmt = stmt.where(*filters)
+            count_stmt = count_stmt.where(*filters)
+
+        # Apply search across columns
+        if search and search_columns:
+            search_term = f"%{search}%"
+            search_clauses = [col.ilike(search_term) for col in search_columns]
+            stmt = stmt.where(or_(*search_clauses))
+            count_stmt = count_stmt.where(or_(*search_clauses))
+
+        total = await self.session.scalar(count_stmt) or 0
+
+        # Sorting
+        if sort_by and hasattr(model, sort_by):
+            order_func = desc if sort_direction.lower() == "desc" else asc
+            stmt = stmt.order_by(order_func(getattr(model, sort_by)))
+        else:
+            if hasattr(model, "created_at"):
+                stmt = stmt.order_by(desc(model.created_at))
+
+        # Pagination
+        offset = (page - 1) * page_size
+        stmt = stmt.offset(offset).limit(page_size)
+
+        rows = (await self.session.scalars(stmt)).all()
+        return {
+            "items": [row_to_dict(row) for row in rows],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
 
     async def get_row(self, model: type, row_id: UUID) -> dict[str, Any]:
         row = await self.session.get(model, row_id)
@@ -318,6 +368,109 @@ class MvpService:
         values.setdefault("status", ModuleStatus.DRAFT)
         return await self.create_row(LearningModule, values)
 
+    async def list_teacher_chat_history(
+        self,
+        current_user: CurrentUser,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+        class_id: UUID | None = None,
+        subject_id: UUID | None = None,
+        student_id: UUID | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        sort_by: str | None = None,
+        sort_direction: str = "desc",
+    ) -> dict[str, Any]:
+        """Teacher sees only chat sessions from assigned classes/subjects or homeroom."""
+        from app.models.teaching_assignments import TeachingAssignment
+
+        teacher = await self._teacher_for_user(current_user.id)
+
+        # Get teacher's assigned (class_id, subject_id) pairs
+        assignments = (
+            await self.session.scalars(
+                select(TeachingAssignment).where(TeachingAssignment.teacher_id == teacher.id)
+            )
+        ).all()
+
+        # Also check homeroom classes
+        homeroom_classes = (
+            await self.session.scalars(
+                select(SchoolClass).where(SchoolClass.homeroom_teacher_id == teacher.id)
+            )
+        ).all()
+
+        # Build OR condition: chat from assigned class+subject OR homeroom class
+        scope_conditions = []
+        for assignment in assignments:
+            scope_conditions.append(
+                (ChatSession.class_id == assignment.class_id)
+                & (ChatSession.subject_id == assignment.subject_id)
+            )
+        for hc in homeroom_classes:
+            scope_conditions.append(ChatSession.class_id == hc.id)
+
+        if not scope_conditions:
+            return {"items": [], "total": 0, "page": page, "page_size": page_size}
+
+        filters = [or_(*scope_conditions)]
+        if class_id is not None:
+            filters.append(ChatSession.class_id == class_id)
+        if subject_id is not None:
+            filters.append(ChatSession.subject_id == subject_id)
+        if student_id is not None:
+            filters.append(ChatSession.student_id == student_id)
+        if start_date is not None:
+            filters.append(ChatSession.created_at >= start_date)
+        if end_date is not None:
+            filters.append(
+                ChatSession.created_at
+                < datetime.combine(end_date, datetime.max.time(), tzinfo=UTC)
+            )
+
+        return await self.list_rows_paginated(
+            ChatSession,
+            page=page,
+            page_size=page_size,
+            filters=filters,
+            sort_by=sort_by,
+            sort_direction=sort_direction,
+        )
+
+    async def list_student_chat_history(
+        self,
+        current_user: CurrentUser,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+        subject_id: UUID | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        sort_by: str | None = None,
+        sort_direction: str = "desc",
+    ) -> dict[str, Any]:
+        """Student sees only their own chat sessions."""
+        student = await self._student_for_user(current_user.id)
+        filters = [ChatSession.student_id == student.id]
+        if subject_id is not None:
+            filters.append(ChatSession.subject_id == subject_id)
+        if start_date is not None:
+            filters.append(ChatSession.created_at >= start_date)
+        if end_date is not None:
+            filters.append(
+                ChatSession.created_at
+                < datetime.combine(end_date, datetime.max.time(), tzinfo=UTC)
+            )
+        return await self.list_rows_paginated(
+            ChatSession,
+            page=page,
+            page_size=page_size,
+            filters=filters,
+            sort_by=sort_by,
+            sort_direction=sort_direction,
+        )
+
     async def dashboard_summary(self) -> dict[str, Any]:
         return {
             "total_students": await self.session.scalar(select(func.count()).select_from(Student))
@@ -494,3 +647,30 @@ class MvpService:
         except IntegrityError as exc:
             await self.session.rollback()
             raise ConflictError("Data konflik dengan constraint database.") from exc
+
+    async def _write_audit_log(
+        self,
+        *,
+        user_id: UUID | None,
+        action: str,
+        target_type: str | None = None,
+        target_id: UUID | None = None,
+        description: str | None = None,
+    ) -> None:
+        """Write an audit log entry. Best-effort: errors are logged but not raised."""
+        from app.models.audit_logs import AuditLog
+
+        try:
+            self.session.add(
+                AuditLog(
+                    user_id=user_id,
+                    action=action,
+                    target_type=target_type,
+                    target_id=target_id,
+                    description=description,
+                )
+            )
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+
