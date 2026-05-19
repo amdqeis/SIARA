@@ -2,35 +2,61 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends
 
-from app.common.placeholders import not_implemented
-from app.common.responses import ErrorResponse
+from app.api.routes.deps import get_mvp_service
+from app.common.responses import SuccessResponse
+from app.core.constants import UserRole
+from app.core.rbac import CurrentUser, require_roles
 from app.schemas.chat import ChatMessageCreate, ChatSessionCreate
+from app.services.mvp import MvpService
 
-router = APIRouter(responses={status.HTTP_501_NOT_IMPLEMENTED: {"model": ErrorResponse}})
-
-
-@router.get("/student/subjects", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def list_student_subjects() -> None:
-    not_implemented("FR-CHAT-001")
+router = APIRouter(dependencies=[Depends(require_roles(UserRole.STUDENT))])
 
 
-@router.get("/student/chat-sessions", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def list_chat_sessions() -> None:
-    not_implemented("FR-CHAT-013")
+@router.get("/student/subjects", response_model=SuccessResponse)
+async def list_student_subjects(
+    current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(data=await service.list_student_subjects(current_user))
 
 
-@router.post("/student/chat-sessions", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def create_chat_session(payload: ChatSessionCreate) -> None:
-    not_implemented("FR-CHAT-003")
+@router.get("/student/chat-sessions", response_model=SuccessResponse)
+async def list_chat_sessions(
+    current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(data=await service.list_my_chat_sessions(current_user))
 
 
-@router.get("/student/chat-sessions/{id}", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def get_chat_session(id: UUID) -> None:
-    not_implemented("FR-CHAT-013")
+@router.post("/student/chat-sessions", response_model=SuccessResponse)
+async def create_chat_session(
+    payload: ChatSessionCreate,
+    current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(
+        data=await service.create_chat_session(current_user, payload.model_dump())
+    )
 
 
-@router.post("/student/chat-sessions/{id}/messages", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def create_chat_message(id: UUID, payload: ChatMessageCreate) -> None:
-    not_implemented("FR-CHAT-004")
+@router.get("/student/chat-sessions/{id}", response_model=SuccessResponse)
+async def get_chat_session(
+    id: UUID,
+    current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(data=await service.get_chat_session(current_user, id))
+
+
+@router.post("/student/chat-sessions/{id}/messages", response_model=SuccessResponse)
+async def create_chat_message(
+    id: UUID,
+    payload: ChatMessageCreate,
+    current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(
+        data=await service.create_chat_message(current_user, id, payload.message)
+    )

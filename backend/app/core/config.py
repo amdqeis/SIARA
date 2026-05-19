@@ -26,6 +26,15 @@ class Settings(BaseSettings):
 
     ai_provider: str = "stub"
     vector_provider: str = "pgvector"
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-1.5-flash"
+    gemini_embedding_model: str = "gemini-embedding-001"
+    gemini_timeout_seconds: float = 30.0
+    gemini_embedding_dimensions: int = 768
+
+    admin_email: str | None = None
+    admin_password: str | None = None
+    admin_name: str = "Administrator"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

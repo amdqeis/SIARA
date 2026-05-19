@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -26,4 +26,5 @@ class ModuleChunk(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     page_number: Mapped[int | None] = mapped_column(Integer)
     embedding_id: Mapped[str | None] = mapped_column(String(255), index=True)
+    embedding_values: Mapped[list[float] | None] = mapped_column(JSON)
     module: Mapped[LearningModule] = relationship("LearningModule", back_populates="chunks")

@@ -2,55 +2,114 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends
 
-from app.common.placeholders import not_implemented
-from app.common.responses import ErrorResponse
+from app.api.routes.deps import get_mvp_service
+from app.common.responses import SuccessResponse
+from app.core.constants import ModuleStatus, UserRole
+from app.core.rbac import CurrentUser, require_roles
+from app.models.modules import LearningModule
 from app.schemas.modules import ModuleCreate, ModuleReviewRequest, ModuleUpdate
+from app.services.mvp import MvpService
 
-router = APIRouter(responses={status.HTTP_501_NOT_IMPLEMENTED: {"model": ErrorResponse}})
-
-
-@router.get("/teacher/modules", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def list_teacher_modules() -> None:
-    not_implemented("FR-MODULE-001")
+router = APIRouter()
 
 
-@router.post("/teacher/modules", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def create_teacher_module(payload: ModuleCreate) -> None:
-    not_implemented("FR-MODULE-002")
+@router.get("/teacher/modules", response_model=SuccessResponse)
+async def list_teacher_modules(
+    current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(
+        data={"items": await service.list_rows(LearningModule), "user_id": current_user.id}
+    )
 
 
-@router.get("/teacher/modules/{id}", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def get_teacher_module(id: UUID) -> None:
-    not_implemented("FR-MODULE-001")
+@router.post("/teacher/modules", response_model=SuccessResponse)
+async def create_teacher_module(
+    payload: ModuleCreate,
+    current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(
+        data=await service.create_module_for_teacher(current_user, payload.model_dump())
+    )
 
 
-@router.put("/teacher/modules/{id}", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def update_teacher_module(id: UUID, payload: ModuleUpdate) -> None:
-    not_implemented("FR-MODULE-006")
+@router.get("/teacher/modules/{id}", response_model=SuccessResponse)
+async def get_teacher_module(
+    id: UUID,
+    current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(
+        data=await service.get_row(LearningModule, id) | {"user_id": current_user.id}
+    )
 
 
-@router.delete("/teacher/modules/{id}", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def delete_teacher_module(id: UUID) -> None:
-    not_implemented("FR-MODULE-007")
+@router.put("/teacher/modules/{id}", response_model=SuccessResponse)
+async def update_teacher_module(
+    id: UUID,
+    payload: ModuleUpdate,
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(data=await service.update_row(LearningModule, id, payload.model_dump()))
 
 
-@router.get("/admin/modules", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def list_admin_modules() -> None:
-    not_implemented("FR-MODULE-001")
+@router.delete("/teacher/modules/{id}", response_model=SuccessResponse)
+async def delete_teacher_module(
+    id: UUID,
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(data=await service.delete_row(LearningModule, id))
 
 
-@router.patch("/admin/modules/{id}/approve", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def approve_module(id: UUID) -> None:
-    not_implemented("FR-MODULE-010")
+@router.get(
+    "/admin/modules",
+    response_model=SuccessResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+async def list_admin_modules(service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+    return SuccessResponse(data=await service.list_rows(LearningModule))
 
 
-@router.patch("/admin/modules/{id}/reject", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def reject_module(id: UUID, payload: ModuleReviewRequest) -> None:
-    not_implemented("FR-MODULE-010")
+@router.patch(
+    "/admin/modules/{id}/approve",
+    response_model=SuccessResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+async def approve_module(
+    id: UUID, service: MvpService = Depends(get_mvp_service)
+) -> SuccessResponse:
+    return SuccessResponse(
+        data=await service.update_row(LearningModule, id, {"status": ModuleStatus.PUBLISHED})
+    )
 
 
-@router.patch("/admin/modules/{id}/archive", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def archive_module(id: UUID) -> None:
-    not_implemented("FR-MODULE-008")
+@router.patch(
+    "/admin/modules/{id}/reject",
+    response_model=SuccessResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+async def reject_module(
+    id: UUID,
+    payload: ModuleReviewRequest,
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(
+        data=await service.update_row(LearningModule, id, {"status": ModuleStatus.REJECTED})
+        | {"reason": payload.reason}
+    )
+
+
+@router.patch(
+    "/admin/modules/{id}/archive",
+    response_model=SuccessResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+async def archive_module(
+    id: UUID, service: MvpService = Depends(get_mvp_service)
+) -> SuccessResponse:
+    return SuccessResponse(
+        data=await service.update_row(LearningModule, id, {"status": ModuleStatus.ARCHIVED})
+    )

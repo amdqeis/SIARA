@@ -2,35 +2,45 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends
 
-from app.common.placeholders import not_implemented
-from app.common.responses import ErrorResponse
+from app.api.routes.deps import get_mvp_service
+from app.common.responses import SuccessResponse
+from app.core.constants import UserRole
+from app.core.rbac import require_roles
+from app.models.users import User
 from app.schemas.users import UserCreate, UserUpdate
+from app.services.mvp import MvpService
 
-router = APIRouter(responses={status.HTTP_501_NOT_IMPLEMENTED: {"model": ErrorResponse}})
-
-
-@router.get("/admin/users", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def list_users() -> None:
-    not_implemented("FR-USER-001")
+router = APIRouter(dependencies=[Depends(require_roles(UserRole.ADMIN))])
 
 
-@router.post("/admin/users", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def create_user(payload: UserCreate) -> None:
-    not_implemented("FR-USER-002")
+@router.get("/admin/users", response_model=SuccessResponse)
+async def list_users(service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+    return SuccessResponse(data=await service.list_rows(User))
 
 
-@router.get("/admin/users/{id}", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def get_user(id: UUID) -> None:
-    not_implemented("FR-USER-001")
+@router.post("/admin/users", response_model=SuccessResponse)
+async def create_user(
+    payload: UserCreate, service: MvpService = Depends(get_mvp_service)
+) -> SuccessResponse:
+    return SuccessResponse(data=await service.create_user(payload.model_dump()))
 
 
-@router.put("/admin/users/{id}", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def update_user(id: UUID, payload: UserUpdate) -> None:
-    not_implemented("FR-USER-003")
+@router.get("/admin/users/{id}", response_model=SuccessResponse)
+async def get_user(id: UUID, service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+    return SuccessResponse(data=await service.get_row(User, id))
 
 
-@router.delete("/admin/users/{id}", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def delete_user(id: UUID) -> None:
-    not_implemented("FR-USER-005")
+@router.put("/admin/users/{id}", response_model=SuccessResponse)
+async def update_user(
+    id: UUID,
+    payload: UserUpdate,
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(data=await service.update_user(id, payload.model_dump()))
+
+
+@router.delete("/admin/users/{id}", response_model=SuccessResponse)
+async def delete_user(id: UUID, service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+    return SuccessResponse(data=await service.delete_row(User, id))

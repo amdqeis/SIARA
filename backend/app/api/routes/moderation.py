@@ -1,19 +1,33 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends
 
-from app.common.placeholders import not_implemented
-from app.common.responses import ErrorResponse
+from app.common.responses import SuccessResponse
+from app.core.constants import UserRole
+from app.core.rbac import require_roles
 from app.schemas.moderation import ModerationCheckRequest
 
-router = APIRouter(responses={status.HTTP_501_NOT_IMPLEMENTED: {"model": ErrorResponse}})
+router = APIRouter()
+
+BLOCKED_TERMS = {"anjing", "bangsat", "bodoh"}
 
 
-@router.post("/moderation/check", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def check_moderation(payload: ModerationCheckRequest) -> None:
-    not_implemented("FR-MOD-001")
+@router.post("/moderation/check", response_model=SuccessResponse)
+async def check_moderation(payload: ModerationCheckRequest) -> SuccessResponse:
+    normalized = payload.question.lower()
+    blocked = sorted(term for term in BLOCKED_TERMS if term in normalized)
+    return SuccessResponse(
+        data={
+            "allowed": not blocked,
+            "reason": "Mengandung kata yang tidak diizinkan." if blocked else None,
+        }
+    )
 
 
-@router.get("/admin/moderation/violations", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def list_moderation_violations() -> None:
-    not_implemented("FR-MOD-005")
+@router.get(
+    "/admin/moderation/violations",
+    response_model=SuccessResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+async def list_moderation_violations() -> SuccessResponse:
+    return SuccessResponse(data=[])

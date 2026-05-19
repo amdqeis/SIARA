@@ -7,10 +7,10 @@ from sqlalchemy import inspect
 import app.models.academic_years  # noqa: F401
 import app.models.chat  # noqa: F401
 import app.models.classes  # noqa: F401
+from app.api.routes.auth import router as auth_router
 from app.db import import_models as _import_models  # noqa: F401
 from app.db.base import Base
 from app.main import app
-from app.api.routes.auth import router as auth_router
 from app.models.chat import ChatMessage, ChatSession
 from app.models.class_migrations import ClassMigration
 from app.models.classes import SchoolClass
@@ -54,18 +54,14 @@ async def test_openapi_contains_srs_routes() -> None:
 
 
 @pytest.mark.anyio
-async def test_placeholder_endpoint_returns_standard_501() -> None:
+async def test_moderation_endpoint_returns_standard_success() -> None:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.post(
-            "/api/v1/auth/login",
-            json={"email": "student@example.com", "password": "secret"},
-        )
+        response = await client.post("/api/v1/moderation/check", json={"question": "Halo"})
 
-    assert response.status_code == 501
+    assert response.status_code == 200
     body = response.json()
-    assert body["success"] is False
-    assert body["error"]["code"] == "FEATURE_NOT_IMPLEMENTED"
-    assert body["error"]["feature"] == "FR-AUTH-001"
+    assert body["success"] is True
+    assert body["data"]["allowed"] is True
 
 
 def test_refactored_modules_import_cleanly() -> None:

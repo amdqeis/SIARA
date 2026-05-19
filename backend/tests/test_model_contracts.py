@@ -91,6 +91,7 @@ def test_model_columns_match_srs_table_contracts() -> None:
             "content",
             "page_number",
             "embedding_id",
+            "embedding_values",
             "created_at",
         },
         "modules": {

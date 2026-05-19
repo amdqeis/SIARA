@@ -1,6 +1,13 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 from typing import Protocol
+
+from app.core.config import get_settings
+from app.core.exceptions import BadRequestError, UpstreamServiceError, UpstreamTimeoutError
+
+logger = logging.getLogger(__name__)
 
 
 class AIClient(Protocol):
@@ -11,3 +18,55 @@ class AIClient(Protocol):
 class StubAIClient:
     async def generate_answer(self, question: str, context: list[str]) -> str:
         raise NotImplementedError("AI provider belum dipilih.")
+
+
+class GeminiAIClient:
+    async def generate_answer(self, question: str, context: list[str]) -> str:
+        settings = get_settings()
+        if not settings.gemini_api_key:
+            raise BadRequestError("GEMINI_API_KEY belum dikonfigurasi.")
+        if not question.strip():
+            raise BadRequestError("Pertanyaan wajib diisi.")
+
+        prompt = self._build_prompt(question, context)
+
+        try:
+            response_text = await asyncio.wait_for(
+                asyncio.to_thread(self._generate_sync, prompt),
+                timeout=settings.gemini_timeout_seconds,
+            )
+        except TimeoutError as exc:
+            raise UpstreamTimeoutError("Gemini timeout.") from exc
+        except BadRequestError:
+            raise
+        except Exception as exc:
+            logger.warning("Gemini generate_content failed: %s", exc.__class__.__name__)
+            raise UpstreamServiceError("AI service sedang tidak tersedia.") from exc
+
+        normalized = response_text.strip()
+        if not normalized:
+            raise UpstreamServiceError("AI service mengembalikan response kosong.")
+        return normalized
+
+    @staticmethod
+    def _build_prompt(question: str, context: list[str]) -> str:
+        context_text = "\n\n".join(context[:5]).strip()
+        if not context_text:
+            context_text = "Materi relevan belum ditemukan dalam modul yang tersedia."
+        return (
+            "Jawab sebagai asisten pembelajaran sekolah. Gunakan hanya konteks modul berikut. "
+            "Jika konteks tidak cukup, katakan bahwa materi belum tersedia dalam modul.\n\n"
+            f"Konteks:\n{context_text}\n\nPertanyaan siswa:\n{question.strip()}"
+        )
+
+    @staticmethod
+    def _generate_sync(prompt: str) -> str:
+        settings = get_settings()
+        try:
+            from google import genai
+        except ImportError as exc:
+            raise UpstreamServiceError("Dependency google-genai belum terinstall.") from exc
+
+        client = genai.Client(api_key=settings.gemini_api_key)
+        response = client.models.generate_content(model=settings.gemini_model, contents=prompt)
+        return str(getattr(response, "text", "") or "")
