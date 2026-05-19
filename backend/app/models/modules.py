@@ -47,7 +47,7 @@ class LearningModule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Enum(ModuleStatus, name="module_status"),
         nullable=False,
         default=ModuleStatus.DRAFT,
-        server_default=ModuleStatus.DRAFT.value,
+        server_default=ModuleStatus.DRAFT.name,
     )
     teacher: Mapped[Teacher] = relationship("Teacher", back_populates="modules")
     subject: Mapped[Subject] = relationship("Subject", back_populates="modules")

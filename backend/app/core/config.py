@@ -25,12 +25,14 @@ class Settings(BaseSettings):
     max_upload_mb: int = 25
 
     ai_provider: str = "stub"
-    vector_provider: str = "pgvector"
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-1.5-flash"
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_temperature: float = 0.3
+    gemini_max_tokens: int = 2048
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_timeout_seconds: float = 30.0
     gemini_embedding_dimensions: int = 768
+    vector_provider: str = "pgvector"
 
     admin_email: str | None = None
     admin_password: str | None = None
