@@ -6,7 +6,6 @@ from app.api.routes.deps import get_mvp_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import CurrentUser, require_roles
-from app.models.class_migrations import ClassMigration
 from app.schemas.class_migrations import MigrationConfirmRequest, MigrationPreviewRequest
 from app.services.mvp import MvpService
 
@@ -19,7 +18,12 @@ async def preview_class_migration(
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
     return SuccessResponse(
-        data=await service.preview_migration(payload.from_class_id, payload.student_ids)
+        data=await service.preview_migration(
+            payload.from_class_id,
+            payload.to_class_id,
+            payload.mode,
+            payload.student_ids,
+        )
     )
 
 
@@ -34,4 +38,4 @@ async def confirm_class_migration(
 
 @router.get("/admin/class-migrations", response_model=SuccessResponse)
 async def list_class_migrations(service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
-    return SuccessResponse(data=await service.list_rows(ClassMigration))
+    return SuccessResponse(data=await service.list_class_migrations())

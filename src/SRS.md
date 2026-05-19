@@ -38,7 +38,7 @@ Sistem mencakup fitur:
 6. Manajemen mata pelajaran.
 7. Penugasan guru ke kelas dan mata pelajaran.
 8. Manajemen tahun ajaran.
-9. Upload dan approval modul pembelajaran.
+9. Upload dan pemrosesan modul pembelajaran.
 10. Pemrosesan modul untuk AI.
 11. Chat siswa dengan AI.
 12. Limit chat harian siswa.
@@ -48,8 +48,7 @@ Sistem mencakup fitur:
 16. Dashboard dan analytics.
 17. Moderation dan safety filter.
 18. Audit log.
-19. Notification.
-20. Search, filter, sorting, dan pagination.
+19. Search, filter, sorting, dan pagination.
 
 ---
 
@@ -364,20 +363,16 @@ Guru harus dapat menghapus modul miliknya jika masih diizinkan oleh sistem.
 Guru atau Admin harus dapat mengarsipkan modul yang tidak digunakan.
 
 ### FR-MODULE-009 Status Modul
-Sistem harus mendukung status modul:
+Sistem harus mendukung status modul aktif:
 
 ```text
-draft
-pending_review
 published
 archived
-rejected
 ```
 
-### FR-MODULE-010 Approval Modul
-Admin harus dapat menyetujui atau menolak modul sebelum digunakan oleh AI.
+Status legacy seperti `draft`, `pending_review`, dan `rejected` boleh tetap ada hanya untuk kompatibilitas data lama, tetapi tidak lagi dipakai dalam flow utama produk.
 
-### FR-MODULE-011 Modul Published Digunakan AI
+### FR-MODULE-010 Modul Published Digunakan AI
 Hanya modul dengan status published yang boleh digunakan sebagai referensi jawaban AI.
 
 ---
@@ -420,6 +415,18 @@ Siswa harus dapat membuat sesi chat baru berdasarkan mata pelajaran.
 
 ### FR-CHAT-004 Mengirim Pertanyaan
 Siswa harus dapat mengirim pertanyaan kepada AI.
+
+### FR-CHAT-004A Upload PDF Sebagai Konteks Sementara
+Siswa dapat mengirim file PDF sebagai konteks tambahan pada request chat.
+
+### FR-CHAT-004B PDF Diproses Menjadi Teks Saja
+Backend harus mengekstrak teks dari PDF dan hanya memakai teks tersebut untuk konteks AI.
+
+### FR-CHAT-004C Batas Konteks PDF
+Backend harus memangkas teks hasil ekstraksi PDF agar efisien untuk penggunaan token API.
+
+### FR-CHAT-004D PDF Tidak Menjadi Knowledge Permanen
+File PDF siswa tidak disimpan sebagai knowledge permanen dan tidak digunakan ulang lintas session kecuali siswa mengunggah ulang.
 
 ### FR-CHAT-005 Validasi Kelas Siswa
 Sistem harus memvalidasi kelas siswa sebelum memproses pertanyaan.
@@ -705,23 +712,7 @@ Siswa tidak wajib dapat mengakses file modul langsung, kecuali sistem menyediaka
 
 ---
 
-## 4.20 Notification
-
-### FR-NOTIF-001 Notifikasi Berhasil
-Sistem harus menampilkan notifikasi ketika aksi berhasil.
-
-### FR-NOTIF-002 Notifikasi Error
-Sistem harus menampilkan notifikasi ketika terjadi error.
-
-### FR-NOTIF-003 Notifikasi Modul Ditolak
-Guru harus mendapatkan informasi jika modulnya ditolak oleh admin.
-
-### FR-NOTIF-004 Notifikasi Limit Habis
-Siswa harus mendapatkan notifikasi ketika limit chat hariannya habis.
-
----
-
-## 4.21 Search, Filter, Sorting, Pagination
+## 4.20 Search, Filter, Sorting, Pagination
 
 ### FR-FILTER-001 Search Data Guru
 Admin harus dapat mencari guru berdasarkan nama, email, atau NIP.
@@ -759,8 +750,9 @@ Sistem harus menggunakan pagination untuk data yang banyak seperti daftar siswa,
 | Menentukan wali kelas | Ya | Tidak | Tidak | Tidak |
 | Upload modul | Opsional | Ya | Jika guru mapel | Tidak |
 | CRUD modul sendiri | Opsional | Ya | Jika guru mapel | Tidak |
-| Approval modul | Ya | Tidak | Tidak | Tidak |
+| Approval modul | Tidak digunakan | Tidak | Tidak | Tidak |
 | Chat dengan AI | Tidak | Tidak | Tidak | Ya |
+| Upload PDF ke chat | Tidak | Tidak | Tidak | Ya |
 | Melihat semua histori chat | Ya | Tidak | Tidak | Tidak |
 | Melihat histori chat mapel yang diajar | Ya | Ya | Tidak | Tidak |
 | Melihat histori chat kelas wali | Ya | Tidak | Ya | Tidak |
@@ -841,7 +833,7 @@ Antarmuka harus mudah digunakan oleh admin, guru, dan siswa.
 Aplikasi harus dapat digunakan pada desktop, tablet, dan mobile.
 
 ### NFR-USE-003 Feedback UI
-Sistem harus menampilkan feedback berupa loading state, success notification, dan error notification.
+Sistem harus menampilkan feedback berupa loading state, pesan sukses, dan pesan error.
 
 ### NFR-USE-004 Filter Mudah Dipahami
 Fitur filter pada chat history, modul, siswa, dan guru harus mudah digunakan.
@@ -1188,9 +1180,9 @@ Sistem validasi hak akses guru
 ↓
 Modul disimpan
 ↓
-Modul menunggu approval atau diproses sesuai status
+Modul langsung published dan diproses otomatis
 ↓
-Modul diproses untuk kebutuhan AI
+Modul siap dipakai AI
 ```
 
 ## 9.3 Flow Guru Melihat Historical Chat
@@ -1312,12 +1304,10 @@ PUT    /teacher/modules/{id}
 DELETE /teacher/modules/{id}
 ```
 
-## 10.9 Approval Modul
+## 10.9 Modul Admin
 
 ```text
 GET   /admin/modules
-PATCH /admin/modules/{id}/approve
-PATCH /admin/modules/{id}/reject
 PATCH /admin/modules/{id}/archive
 ```
 

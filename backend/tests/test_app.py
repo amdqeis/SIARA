@@ -51,6 +51,9 @@ async def test_openapi_contains_srs_routes() -> None:
     assert "/api/v1/admin/teachers" in paths
     assert "/api/v1/student/chat-sessions/{id}/messages" in paths
     assert "/api/v1/exports/chat-history/pdf" in paths
+    assert "/api/v1/notifications" not in paths
+    assert "/api/v1/admin/modules/{id}/approve" not in paths
+    assert "/api/v1/admin/modules/{id}/reject" not in paths
 
 
 @pytest.mark.anyio

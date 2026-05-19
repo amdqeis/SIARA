@@ -93,13 +93,13 @@ Untuk hampir semua domain di bawah, status aktualnya adalah sudah terdaftar teta
 ## Modules
 
 - Route teacher: `/teacher/modules`, `/teacher/modules/{id}`
-- Route admin: `/admin/modules`, `/admin/modules/{id}/approve`, `/admin/modules/{id}/reject`, `/admin/modules/{id}/archive`
+- Route admin: `/admin/modules`, `/admin/modules/{id}/archive`
 - File route: [`backend/app/api/routes/modules.py`](../app/api/routes/modules.py)
-- Schema utama: `ModuleCreate`, `ModuleUpdate`, `ModuleReviewRequest`
+- Schema utama: `ModuleCreate`, `ModuleUpdate`
 - Model utama: `LearningModule`
 - Status:
-  - upload dan review lifecycle modul sudah didaftarkan
-  - persistence dan approval flow masih placeholder
+  - upload guru langsung menyimpan modul sebagai `published`
+  - processing chunk dan embedding berjalan otomatis saat upload berhasil
 
 ## Module Processing
 
@@ -116,11 +116,11 @@ Untuk hampir semua domain di bawah, status aktualnya adalah sudah terdaftar teta
 
 - Route: `/student/subjects`, `/student/chat-sessions`, `/student/chat-sessions/{id}`, `/student/chat-sessions/{id}/messages`
 - File route: [`backend/app/api/routes/chat.py`](../app/api/routes/chat.py)
-- Schema utama: `ChatSessionCreate`, `ChatMessageCreate`, `ChatSessionRead`
+- Schema utama: `ChatSessionCreate`, `ChatSessionRead`
 - Model utama: `ChatSession`, `ChatMessage`
 - Status:
-  - flow chat siswa sudah dipetakan dari sisi endpoint
-  - orkestrasi AI dan validasi domain belum aktif
+  - endpoint pesan menerima multipart dengan `message` opsional dan PDF opsional
+  - PDF siswa diproses menjadi teks-only untuk konteks sementara
 
 ## Chat Limits
 
@@ -200,12 +200,3 @@ Untuk hampir semua domain di bawah, status aktualnya adalah sudah terdaftar teta
 - Status:
   - endpoint download boundary sudah ada
   - akses file nyata belum aktif
-
-## Notifications
-
-- Route: `/notifications`
-- File route: [`backend/app/api/routes/notifications.py`](../app/api/routes/notifications.py)
-- Schema utama: `NotificationRead`
-- Status:
-  - hanya kontrak API awal
-  - persistence dan delivery notification belum diimplementasikan

@@ -23,6 +23,7 @@ class Settings(BaseSettings):
 
     upload_dir: Path = Path("uploads")
     max_upload_mb: int = 25
+    default_daily_chat_limit: int = 20
 
     ai_provider: str = "stub"
     gemini_api_key: str | None = None

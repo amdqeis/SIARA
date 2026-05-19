@@ -38,17 +38,17 @@
 - Gemini AI provider sudah tersedia melalui backend.
 - Gemini embedding tersedia, tetapi similarity search pgvector native masih Perlu Verifikasi.
 - PDF export MVP sudah diimplementasikan via `reportlab`.
-- Import siswa belum diimplementasikan.
-- Upload multipart modul belum diimplementasikan; schema saat ini memakai `file_url`.
+- Import siswa CSV sudah diimplementasikan.
+- Upload multipart modul sudah diimplementasikan; metadata tetap memakai `file_url` internal.
 - Chat AI end-to-end MVP sudah tersedia, tetapi butuh DB dan `GEMINI_API_KEY`.
 - Response sukses endpoint domain memakai `SuccessResponse`.
 - Validasi bisnis aktivasi tahun ajaran tunggal belum ditemukan.
-- Validasi bisnis limit chat harian belum berjalan.
-- Validasi bisnis approval/reject/archive modul belum berjalan.
-- Validasi bisnis class migration belum berjalan.
-- Validasi role-aware chat history belum berjalan.
+- Validasi bisnis limit chat harian berjalan pada flow chat siswa.
+- Upload modul guru langsung publish; archive modul dasar sudah berjalan.
+- Validasi migrasi kelas mode `all/selected/exclude` sudah berjalan.
+- Validasi role-aware chat history utama sudah berjalan.
 - Route admin/teacher/student utama sudah dilindungi dependency auth/RBAC.
-- `ModuleProcessRequest` memiliki `module_id`, sementara route juga punya `{id}`.
+- `ModuleProcessRequest` hanya menyimpan `force_reindex`; `module_id` mengikuti path.
 - Increment `ChatLimit.used_count` rawan race condition jika nanti diimplementasikan tanpa locking/atomic update.
 - `AI_PROVIDER` dan `VECTOR_PROVIDER` ada di config; provider nyata Gemini dipilih melalui env Gemini.
 - `.env` tidak boleh dijadikan sumber dokumentasi secret.

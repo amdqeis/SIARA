@@ -32,6 +32,10 @@ Lokasi: `app/core/constants.py`
 |---|---|
 | `UserRole` | `admin`, `teacher`, `student` |
 | `ModuleStatus` | `draft`, `pending_review`, `published`, `archived`, `rejected` |
+
+Catatan:
+- Flow aktif backend hanya memakai `published` dan `archived`.
+- `draft`, `pending_review`, dan `rejected` dipertahankan sebagai nilai legacy untuk kompatibilitas data.
 | `MessageSenderType` | `student`, `ai`, `system` |
 | `ExportType` | `chat_history_pdf` |
 | `MigrationMode` | `all`, `selected`, `exclude` |

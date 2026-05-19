@@ -149,14 +149,15 @@ File: `app/api/routes/modules.py`
 | Method | Path | Request | Feature |
 |---|---|---|---|
 | GET | `/api/v1/teacher/modules` | Perlu Verifikasi | `FR-MODULE-001` |
-| POST | `/api/v1/teacher/modules` | `ModuleCreate` | `FR-MODULE-002` |
+| POST | `/api/v1/teacher/modules` | `multipart/form-data` + `payload` JSON + `file` | `FR-MODULE-002` |
 | GET | `/api/v1/teacher/modules/{id}` | `id: UUID` | `FR-MODULE-001` |
 | PUT | `/api/v1/teacher/modules/{id}` | `id: UUID`, `ModuleUpdate` | `FR-MODULE-006` |
 | DELETE | `/api/v1/teacher/modules/{id}` | `id: UUID` | `FR-MODULE-007` |
 | GET | `/api/v1/admin/modules` | Perlu Verifikasi | `FR-MODULE-001` |
-| PATCH | `/api/v1/admin/modules/{id}/approve` | `id: UUID` | `FR-MODULE-010` |
-| PATCH | `/api/v1/admin/modules/{id}/reject` | `id: UUID`, `ModuleReviewRequest` | `FR-MODULE-010` |
 | PATCH | `/api/v1/admin/modules/{id}/archive` | `id: UUID` | `FR-MODULE-008` |
+
+Catatan:
+- Upload modul guru langsung menghasilkan modul `published` dan memicu processing otomatis pada request yang sama.
 
 ## Module Processing
 
@@ -180,7 +181,11 @@ File: `app/api/routes/chat.py`
 | GET | `/api/v1/student/chat-sessions` | Perlu Verifikasi | `FR-CHAT-013` |
 | POST | `/api/v1/student/chat-sessions` | `ChatSessionCreate` | `FR-CHAT-003` |
 | GET | `/api/v1/student/chat-sessions/{id}` | `id: UUID` | `FR-CHAT-013` |
-| POST | `/api/v1/student/chat-sessions/{id}/messages` | `id: UUID`, `ChatMessageCreate` | `FR-CHAT-004` |
+| POST | `/api/v1/student/chat-sessions/{id}/messages` | `multipart/form-data`, `message?`, `file?.pdf` | `FR-CHAT-004` |
+
+Catatan:
+- Minimal salah satu dari `message` atau `file` wajib dikirim.
+- File lampiran siswa hanya menerima PDF dan hanya dipakai sebagai konteks sementara teks-only.
 
 ## Chat Limits
 
@@ -218,7 +223,6 @@ File: `app/api/routes/chat_history.py`
 | Moderation | GET | `/api/v1/admin/moderation/violations` | Perlu Verifikasi | `FR-MOD-005` | `moderation.py` |
 | Audit Logs | GET | `/api/v1/admin/audit-logs` | Perlu Verifikasi | `FR-AUDIT-004` | `audit_logs.py` |
 | Files | GET | `/api/v1/files/modules/{id}/download` | `id: UUID` | `FR-FILE-005` | `files.py` |
-| Notifications | GET | `/api/v1/notifications` | Perlu Verifikasi | `FR-NOTIF-001` | `notifications.py` |
 
 ## Aturan untuk Mengubah Endpoint
 

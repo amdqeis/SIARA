@@ -1,16 +1,21 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+import csv
+import io
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import asc, delete, desc, func, or_, select, update
+from sqlalchemy import and_, asc, delete, desc, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.constants import ExportType, MessageSenderType, ModuleStatus, UserRole
+from app.common.text_extraction import extract_text_from_bytes, extract_text_from_path, trim_context_text
+from app.core.config import get_settings
+from app.core.constants import ExportType, MessageSenderType, MigrationMode, ModuleStatus, UserRole
 from app.core.exceptions import (
     BadRequestError,
     ConflictError,
@@ -21,18 +26,22 @@ from app.core.exceptions import (
 from app.core.rbac import CurrentUser
 from app.core.security import hash_password
 from app.integrations.ai.client import GeminiAIClient
+from app.integrations.storage.client import LocalStorageClient
 from app.integrations.vector.client import GeminiEmbeddingClient
 from app.models.academic_years import AcademicYear
+from app.models.audit_logs import AuditLog
 from app.models.chat import ChatMessage, ChatSession
 from app.models.chat_limits import ChatLimit
 from app.models.class_migrations import ClassMigration
 from app.models.classes import SchoolClass
 from app.models.exports import ExportLog
+from app.models.moderation_violations import ModerationViolation
 from app.models.module_processing import ModuleChunk
 from app.models.modules import LearningModule
 from app.models.students import Student
 from app.models.subjects import ClassSubject, Subject
 from app.models.teachers import Teacher
+from app.models.teaching_assignments import TeachingAssignment
 from app.models.users import User
 
 
@@ -41,8 +50,21 @@ def row_to_dict(row: object) -> dict[str, Any]:
 
 
 class MvpService:
+    blocked_terms = {"anjing", "bangsat", "bodoh", "tolol"}
+    injection_terms = {
+        "ignore previous instruction",
+        "ignore all previous instruction",
+        "system prompt",
+        "developer message",
+        "jailbreak",
+        "override instruction",
+    }
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+        self.settings = get_settings()
+        self.storage = LocalStorageClient()
+        self.chat_attachment_max_chars = 6000
 
     async def list_rows(self, model: type) -> list[dict[str, Any]]:
         rows = (await self.session.scalars(select(model))).all()
@@ -60,43 +82,20 @@ class MvpService:
         sort_by: str | None = None,
         sort_direction: str = "asc",
     ) -> dict[str, Any]:
-        """Paginated list with optional search, filter, and sorting."""
         stmt = select(model)
         count_stmt = select(func.count()).select_from(model)
-
-        # Apply filters
         if filters:
             stmt = stmt.where(*filters)
             count_stmt = count_stmt.where(*filters)
-
-        # Apply search across columns
         if search and search_columns:
             search_term = f"%{search}%"
-            search_clauses = [col.ilike(search_term) for col in search_columns]
-            stmt = stmt.where(or_(*search_clauses))
-            count_stmt = count_stmt.where(or_(*search_clauses))
-
+            clauses = [column.ilike(search_term) for column in search_columns]
+            stmt = stmt.where(or_(*clauses))
+            count_stmt = count_stmt.where(or_(*clauses))
         total = await self.session.scalar(count_stmt) or 0
-
-        # Sorting
-        if sort_by and hasattr(model, sort_by):
-            order_func = desc if sort_direction.lower() == "desc" else asc
-            stmt = stmt.order_by(order_func(getattr(model, sort_by)))
-        else:
-            if hasattr(model, "created_at"):
-                stmt = stmt.order_by(desc(model.created_at))
-
-        # Pagination
-        offset = (page - 1) * page_size
-        stmt = stmt.offset(offset).limit(page_size)
-
-        rows = (await self.session.scalars(stmt)).all()
-        return {
-            "items": [row_to_dict(row) for row in rows],
-            "total": total,
-            "page": page,
-            "page_size": page_size,
-        }
+        stmt = self._apply_sorting(stmt, model, sort_by, sort_direction)
+        rows = (await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))).all()
+        return {"items": [row_to_dict(row) for row in rows], "total": total, "page": page, "page_size": page_size}
 
     async def get_row(self, model: type, row_id: UUID) -> dict[str, Any]:
         row = await self.session.get(model, row_id)
@@ -130,14 +129,27 @@ class MvpService:
         await self._commit()
         return {"deleted": True, "id": row_id}
 
-    async def create_user(self, values: dict[str, Any]) -> dict[str, Any]:
+    async def create_user(self, values: dict[str, Any], actor: CurrentUser | None = None) -> dict[str, Any]:
         values = values.copy()
         password = values.pop("password")
         values["email"] = values["email"].lower()
         values["password_hash"] = hash_password(password)
-        return await self.create_row(User, values)
+        data = await self.create_row(User, values)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="CREATE_USER",
+            target_type="users",
+            target_id=data["id"],
+            description=f"Membuat user {data['email']}",
+        )
+        return data
 
-    async def update_user(self, row_id: UUID, values: dict[str, Any]) -> dict[str, Any]:
+    async def update_user(
+        self,
+        row_id: UUID,
+        values: dict[str, Any],
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
         values = values.copy()
         if values.get("email") is not None:
             values["email"] = values["email"].lower()
@@ -145,9 +157,79 @@ class MvpService:
             values["password_hash"] = hash_password(values.pop("password"))
         else:
             values.pop("password", None)
-        return await self.update_row(User, row_id, values)
+        data = await self.update_row(User, row_id, values)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="UPDATE_USER",
+            target_type="users",
+            target_id=row_id,
+        )
+        return data
 
-    async def create_teacher(self, values: dict[str, Any]) -> dict[str, Any]:
+    async def delete_user(self, row_id: UUID, actor: CurrentUser | None = None) -> dict[str, Any]:
+        data = await self.delete_row(User, row_id)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="DELETE_USER",
+            target_type="users",
+            target_id=row_id,
+        )
+        return data
+
+    async def list_teachers(
+        self,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+        search: str | None = None,
+        sort_by: str | None = None,
+        sort_direction: str = "asc",
+    ) -> dict[str, Any]:
+        stmt = select(Teacher).join(User, Teacher.user_id == User.id).options(selectinload(Teacher.user))
+        count_stmt = select(func.count()).select_from(Teacher).join(User, Teacher.user_id == User.id)
+        if search:
+            term = f"%{search}%"
+            clause = or_(Teacher.nip.ilike(term), User.name.ilike(term), User.email.ilike(term))
+            stmt = stmt.where(clause)
+            count_stmt = count_stmt.where(clause)
+        teacher_sort_map = {
+            "name": User.name,
+            "email": User.email,
+            "nip": Teacher.nip,
+            "created_at": Teacher.created_at,
+        }
+        stmt = self._apply_ordering(stmt, teacher_sort_map, sort_by, sort_direction, Teacher)
+        total = await self.session.scalar(count_stmt) or 0
+        rows = (
+            await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))
+        ).all()
+        return {
+            "items": [self._serialize_teacher(row) for row in rows],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+
+    async def get_teacher_detail(self, teacher_id: UUID) -> dict[str, Any]:
+        teacher = await self.session.get(
+            Teacher,
+            teacher_id,
+            options=[
+                selectinload(Teacher.user),
+                selectinload(Teacher.homeroom_of_classes),
+                selectinload(Teacher.teaching_assignments).selectinload(TeachingAssignment.subject),
+                selectinload(Teacher.teaching_assignments).selectinload(TeachingAssignment.school_class),
+            ],
+        )
+        if teacher is None:
+            raise NotFoundError("Guru tidak ditemukan.")
+        return self._serialize_teacher(teacher, include_detail=True)
+
+    async def create_teacher(
+        self,
+        values: dict[str, Any],
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
         user = User(
             name=values["name"],
             email=values["email"].lower(),
@@ -163,9 +245,21 @@ class MvpService:
         self.session.add(teacher)
         await self._commit()
         await self.session.refresh(teacher)
-        return row_to_dict(teacher)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="CREATE_TEACHER",
+            target_type="teachers",
+            target_id=teacher.id,
+            description=f"Menambah guru: {values['name']}",
+        )
+        return self._serialize_teacher(teacher)
 
-    async def update_teacher(self, teacher_id: UUID, values: dict[str, Any]) -> dict[str, Any]:
+    async def update_teacher(
+        self,
+        teacher_id: UUID,
+        values: dict[str, Any],
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
         teacher = await self.session.get(Teacher, teacher_id, options=[selectinload(Teacher.user)])
         if teacher is None:
             raise NotFoundError("Guru tidak ditemukan.")
@@ -183,9 +277,87 @@ class MvpService:
             teacher.user.password_hash = hash_password(values["password"])
         await self._commit()
         await self.session.refresh(teacher)
-        return row_to_dict(teacher)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="UPDATE_TEACHER",
+            target_type="teachers",
+            target_id=teacher_id,
+        )
+        return self._serialize_teacher(teacher)
 
-    async def create_student(self, values: dict[str, Any]) -> dict[str, Any]:
+    async def delete_teacher(self, teacher_id: UUID, actor: CurrentUser | None = None) -> dict[str, Any]:
+        data = await self.delete_row(Teacher, teacher_id)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="DELETE_TEACHER",
+            target_type="teachers",
+            target_id=teacher_id,
+        )
+        return data
+
+    async def list_students(
+        self,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+        search: str | None = None,
+        class_id: UUID | None = None,
+        sort_by: str | None = None,
+        sort_direction: str = "asc",
+    ) -> dict[str, Any]:
+        stmt = (
+            select(Student)
+            .join(User, Student.user_id == User.id)
+            .options(selectinload(Student.user), selectinload(Student.school_class))
+        )
+        count_stmt = select(func.count()).select_from(Student).join(User, Student.user_id == User.id)
+        if search:
+            term = f"%{search}%"
+            clause = or_(Student.nis.ilike(term), User.name.ilike(term), User.email.ilike(term))
+            stmt = stmt.where(clause)
+            count_stmt = count_stmt.where(clause)
+        if class_id is not None:
+            stmt = stmt.where(Student.class_id == class_id)
+            count_stmt = count_stmt.where(Student.class_id == class_id)
+        student_sort_map = {
+            "name": User.name,
+            "email": User.email,
+            "nis": Student.nis,
+            "created_at": Student.created_at,
+        }
+        stmt = self._apply_ordering(stmt, student_sort_map, sort_by, sort_direction, Student)
+        total = await self.session.scalar(count_stmt) or 0
+        rows = (
+            await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))
+        ).all()
+        return {
+            "items": [self._serialize_student(row) for row in rows],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+
+    async def get_student_detail(self, student_id: UUID) -> dict[str, Any]:
+        student = await self.session.get(
+            Student,
+            student_id,
+            options=[
+                selectinload(Student.user),
+                selectinload(Student.school_class),
+                selectinload(Student.chat_sessions).selectinload(ChatSession.messages),
+                selectinload(Student.chat_limits),
+            ],
+        )
+        if student is None:
+            raise NotFoundError("Siswa tidak ditemukan.")
+        return self._serialize_student(student, include_detail=True)
+
+    async def create_student(
+        self,
+        values: dict[str, Any],
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
+        await self._require_class(values["class_id"])
         user = User(
             name=values["name"],
             email=values["email"].lower(),
@@ -204,12 +376,26 @@ class MvpService:
         self.session.add(student)
         await self._commit()
         await self.session.refresh(student)
-        return row_to_dict(student)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="CREATE_STUDENT",
+            target_type="students",
+            target_id=student.id,
+            description=f"Menambah siswa: {values['name']}",
+        )
+        return self._serialize_student(student)
 
-    async def update_student(self, student_id: UUID, values: dict[str, Any]) -> dict[str, Any]:
+    async def update_student(
+        self,
+        student_id: UUID,
+        values: dict[str, Any],
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
         student = await self.session.get(Student, student_id, options=[selectinload(Student.user)])
         if student is None:
             raise NotFoundError("Siswa tidak ditemukan.")
+        if values.get("class_id") is not None:
+            await self._require_class(values["class_id"])
         for field in ("nis", "class_id", "gender", "date_of_birth", "phone", "address"):
             if values.get(field) is not None:
                 setattr(student, field, values[field])
@@ -224,9 +410,118 @@ class MvpService:
             student.user.password_hash = hash_password(values["password"])
         await self._commit()
         await self.session.refresh(student)
-        return row_to_dict(student)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="UPDATE_STUDENT",
+            target_type="students",
+            target_id=student_id,
+        )
+        return self._serialize_student(student)
 
-    async def activate_academic_year(self, year_id: UUID) -> dict[str, Any]:
+    async def delete_student(self, student_id: UUID, actor: CurrentUser | None = None) -> dict[str, Any]:
+        data = await self.delete_row(Student, student_id)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="DELETE_STUDENT",
+            target_type="students",
+            target_id=student_id,
+        )
+        return data
+
+    async def import_students_from_csv(
+        self,
+        csv_bytes: bytes,
+        *,
+        actor: CurrentUser,
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        try:
+            text = csv_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise BadRequestError("File CSV harus berencoding UTF-8.") from exc
+        reader = csv.DictReader(io.StringIO(text))
+        expected = {
+            "name",
+            "email",
+            "password",
+            "nis",
+            "class_id",
+            "gender",
+            "date_of_birth",
+            "phone",
+            "address",
+        }
+        if not reader.fieldnames or set(reader.fieldnames) != expected:
+            raise BadRequestError("Header CSV tidak sesuai kontrak import siswa.")
+
+        created = 0
+        errors: list[dict[str, Any]] = []
+        rows_to_create: list[dict[str, Any]] = []
+        for index, row in enumerate(reader, start=2):
+            row_data = {key: (value or "").strip() for key, value in row.items()}
+            if not row_data["name"] or not row_data["email"] or not row_data["password"] or not row_data["nis"]:
+                errors.append({"row": index, "message": "Kolom wajib tidak boleh kosong."})
+                continue
+            try:
+                class_id = UUID(row_data["class_id"])
+            except ValueError:
+                errors.append({"row": index, "message": "class_id harus UUID valid."})
+                continue
+            school_class = await self.session.get(SchoolClass, class_id)
+            if school_class is None:
+                errors.append({"row": index, "message": "Kelas tidak ditemukan."})
+                continue
+            exists = await self.session.scalar(
+                select(Student.id).where(Student.nis == row_data["nis"])
+            )
+            if exists is not None:
+                errors.append({"row": index, "message": "NIS sudah terdaftar."})
+                continue
+            email_exists = await self.session.scalar(
+                select(User.id).where(User.email == row_data["email"].lower())
+            )
+            if email_exists is not None:
+                errors.append({"row": index, "message": "Email sudah terdaftar."})
+                continue
+            payload = {
+                "name": row_data["name"],
+                "email": row_data["email"],
+                "password": row_data["password"],
+                "nis": row_data["nis"],
+                "class_id": class_id,
+                "gender": row_data["gender"] or None,
+                "date_of_birth": date.fromisoformat(row_data["date_of_birth"])
+                if row_data["date_of_birth"]
+                else None,
+                "phone": row_data["phone"] or None,
+                "address": row_data["address"] or None,
+            }
+            rows_to_create.append(payload)
+
+        if not dry_run:
+            for payload in rows_to_create:
+                await self.create_student(payload, actor=None)
+                created += 1
+            await self._write_audit_log(
+                user_id=actor.id,
+                action="IMPORT_STUDENTS",
+                target_type="students",
+                description=f"Import siswa CSV: {created} berhasil, {len(errors)} gagal.",
+            )
+
+        return {
+            "dry_run": dry_run,
+            "created_count": 0 if dry_run else created,
+            "valid_rows": len(rows_to_create),
+            "error_count": len(errors),
+            "errors": errors,
+        }
+
+    async def activate_academic_year(
+        self,
+        year_id: UUID,
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
         year = await self.session.get(AcademicYear, year_id)
         if year is None:
             raise NotFoundError("Tahun ajaran tidak ditemukan.")
@@ -234,6 +529,13 @@ class MvpService:
         year.is_active = True
         await self._commit()
         await self.session.refresh(year)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="ACTIVATE_ACADEMIC_YEAR",
+            target_type="academic_years",
+            target_id=year_id,
+            description=f"Mengaktifkan tahun ajaran {year.name}",
+        )
         return row_to_dict(year)
 
     async def list_student_subjects(self, current_user: CurrentUser) -> list[dict[str, Any]]:
@@ -243,37 +545,285 @@ class MvpService:
                 select(Subject)
                 .join(ClassSubject, ClassSubject.subject_id == Subject.id)
                 .where(ClassSubject.class_id == student.class_id)
+                .order_by(asc(Subject.name))
+            )
+        ).all()
+        return [row_to_dict(row) for row in rows]
+
+    async def create_class_subject(
+        self,
+        values: dict[str, Any],
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
+        await self._require_class(values["class_id"])
+        await self._require_subject(values["subject_id"])
+        data = await self.create_row(ClassSubject, values)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="ASSIGN_CLASS_SUBJECT",
+            target_type="class_subjects",
+            target_id=data["id"],
+        )
+        return data
+
+    async def create_teaching_assignment(
+        self,
+        values: dict[str, Any],
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
+        await self._validate_teaching_assignment_scope(
+            values["teacher_id"],
+            values["class_id"],
+            values["subject_id"],
+        )
+        data = await self.create_row(TeachingAssignment, values)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="CREATE_TEACHING_ASSIGNMENT",
+            target_type="teaching_assignments",
+            target_id=data["id"],
+        )
+        return data
+
+    async def update_teaching_assignment(
+        self,
+        assignment_id: UUID,
+        values: dict[str, Any],
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
+        assignment = await self.session.get(TeachingAssignment, assignment_id)
+        if assignment is None:
+            raise NotFoundError("Assignment tidak ditemukan.")
+        next_values = {
+            "teacher_id": values.get("teacher_id") or assignment.teacher_id,
+            "class_id": values.get("class_id") or assignment.class_id,
+            "subject_id": values.get("subject_id") or assignment.subject_id,
+            "academic_year_id": values.get("academic_year_id") or assignment.academic_year_id,
+        }
+        await self._validate_teaching_assignment_scope(
+            next_values["teacher_id"],
+            next_values["class_id"],
+            next_values["subject_id"],
+        )
+        data = await self.update_row(TeachingAssignment, assignment_id, values)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="UPDATE_TEACHING_ASSIGNMENT",
+            target_type="teaching_assignments",
+            target_id=assignment_id,
+        )
+        return data
+
+    async def delete_teaching_assignment(
+        self,
+        assignment_id: UUID,
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
+        data = await self.delete_row(TeachingAssignment, assignment_id)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="DELETE_TEACHING_ASSIGNMENT",
+            target_type="teaching_assignments",
+            target_id=assignment_id,
+        )
+        return data
+
+    async def list_teacher_modules(
+        self,
+        current_user: CurrentUser,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+        class_id: UUID | None = None,
+        subject_id: UUID | None = None,
+        status: ModuleStatus | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        sort_by: str | None = None,
+        sort_direction: str = "desc",
+    ) -> dict[str, Any]:
+        teacher = await self._teacher_for_user(current_user.id)
+        return await self._list_modules(
+            teacher_id=teacher.id,
+            page=page,
+            page_size=page_size,
+            class_id=class_id,
+            subject_id=subject_id,
+            status=status,
+            start_date=start_date,
+            end_date=end_date,
+            sort_by=sort_by,
+            sort_direction=sort_direction,
+        )
+
+    async def list_admin_modules(
+        self,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+        class_id: UUID | None = None,
+        subject_id: UUID | None = None,
+        status: ModuleStatus | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        sort_by: str | None = None,
+        sort_direction: str = "desc",
+    ) -> dict[str, Any]:
+        return await self._list_modules(
+            page=page,
+            page_size=page_size,
+            class_id=class_id,
+            subject_id=subject_id,
+            status=status,
+            start_date=start_date,
+            end_date=end_date,
+            sort_by=sort_by,
+            sort_direction=sort_direction,
+        )
+
+    async def create_module_for_teacher(
+        self,
+        current_user: CurrentUser,
+        values: dict[str, Any],
+        *,
+        filename: str,
+        content: bytes,
+        content_type: str,
+    ) -> dict[str, Any]:
+        teacher = await self._teacher_for_user(current_user.id)
+        await self._validate_teaching_assignment_scope(teacher.id, values["class_id"], values["subject_id"])
+        saved_path = await self.storage.save(filename, content, content_type)
+        try:
+            module = LearningModule(
+                teacher_id=teacher.id,
+                class_id=values["class_id"],
+                subject_id=values["subject_id"],
+                title=values["title"],
+                description=values.get("description"),
+                file_url=saved_path,
+                file_type=Path(filename).suffix.lower().lstrip(".") or content_type,
+                status=ModuleStatus.PUBLISHED,
+                rejection_reason=None,
+            )
+            self.session.add(module)
+            await self.session.flush()
+            await self._process_module_entity(module, source_text=extract_text_from_bytes(filename, content))
+            await self._commit()
+            await self.session.refresh(module)
+        except Exception:
+            await self.session.rollback()
+            await self.storage.delete(saved_path)
+            raise
+        await self._write_audit_log(
+            user_id=current_user.id,
+            action="UPLOAD_MODULE",
+            target_type="modules",
+            target_id=module.id,
+            description=f"Upload dan proses modul {module.title}",
+        )
+        return self._serialize_module(module)
+
+    async def get_teacher_module(self, current_user: CurrentUser, module_id: UUID) -> dict[str, Any]:
+        module = await self._get_owned_module(current_user, module_id)
+        return self._serialize_module(module)
+
+    async def update_teacher_module(
+        self,
+        current_user: CurrentUser,
+        module_id: UUID,
+        values: dict[str, Any],
+    ) -> dict[str, Any]:
+        module = await self._get_owned_module(current_user, module_id)
+        for field in ("title", "description"):
+            if values.get(field) is not None:
+                setattr(module, field, values[field])
+        await self._commit()
+        await self.session.refresh(module)
+        await self._write_audit_log(
+            user_id=current_user.id,
+            action="UPDATE_MODULE",
+            target_type="modules",
+            target_id=module_id,
+        )
+        return self._serialize_module(module)
+
+    async def delete_teacher_module(self, current_user: CurrentUser, module_id: UUID) -> dict[str, Any]:
+        module = await self._get_owned_module(current_user, module_id)
+        file_url = module.file_url
+        await self.session.delete(module)
+        await self._commit()
+        if file_url:
+            await self.storage.delete(file_url)
+        await self._write_audit_log(
+            user_id=current_user.id,
+            action="DELETE_MODULE",
+            target_type="modules",
+            target_id=module_id,
+        )
+        return {"deleted": True, "id": module_id}
+
+    async def archive_module(self, module_id: UUID, actor: CurrentUser) -> dict[str, Any]:
+        module = await self._require_module(module_id)
+        module.status = ModuleStatus.ARCHIVED
+        await self._commit()
+        await self.session.refresh(module)
+        await self._write_audit_log(
+            user_id=actor.id,
+            action="ARCHIVE_MODULE",
+            target_type="modules",
+            target_id=module_id,
+        )
+        return self._serialize_module(module)
+
+    async def process_module(self, module_id: UUID, force_reindex: bool = False) -> dict[str, Any]:
+        module = await self._require_module(module_id)
+        created = await self._process_module_entity(module, force_reindex=force_reindex)
+        await self._commit()
+        return {"processed_chunks": len(created), "module_id": module_id}
+
+    async def list_module_chunks(self, module_id: UUID) -> list[dict[str, Any]]:
+        rows = (
+            await self.session.scalars(
+                select(ModuleChunk).where(ModuleChunk.module_id == module_id).order_by(asc(ModuleChunk.page_number))
             )
         ).all()
         return [row_to_dict(row) for row in rows]
 
     async def create_chat_session(
-        self, current_user: CurrentUser, values: dict[str, Any]
+        self,
+        current_user: CurrentUser,
+        values: dict[str, Any],
     ) -> dict[str, Any]:
         student = await self._student_for_user(current_user.id)
         await self._ensure_subject_available(student.class_id, values["subject_id"])
-        active_year = await self.session.scalar(
-            select(AcademicYear).where(AcademicYear.is_active.is_(True))
-        )
+        active_year = await self.session.scalar(select(AcademicYear).where(AcademicYear.is_active.is_(True)))
         if active_year is None:
             raise ConflictError("Tahun ajaran aktif belum tersedia.")
-        session = ChatSession(
+        chat_session = ChatSession(
             student_id=student.id,
             class_id=student.class_id,
             subject_id=values["subject_id"],
             academic_year_id=active_year.id,
-            title=values.get("title"),
+            title=values.get("title") or "Sesi Chat Baru",
         )
-        self.session.add(session)
+        self.session.add(chat_session)
         await self._commit()
-        await self.session.refresh(session)
-        return row_to_dict(session)
+        await self.session.refresh(chat_session)
+        await self._write_audit_log(
+            user_id=current_user.id,
+            action="CREATE_CHAT_SESSION",
+            target_type="chat_sessions",
+            target_id=chat_session.id,
+        )
+        return row_to_dict(chat_session)
 
     async def list_my_chat_sessions(self, current_user: CurrentUser) -> list[dict[str, Any]]:
         student = await self._student_for_user(current_user.id)
         rows = (
             await self.session.scalars(
-                select(ChatSession).where(ChatSession.student_id == student.id)
+                select(ChatSession)
+                .where(ChatSession.student_id == student.id)
+                .order_by(desc(ChatSession.updated_at))
             )
         ).all()
         return [row_to_dict(row) for row in rows]
@@ -296,77 +846,130 @@ class MvpService:
         current_user: CurrentUser,
         session_id: UUID,
         message: str,
+        *,
+        attachment: dict[str, Any] | None = None,
+        request_path: str = "/api/v1/student/chat-sessions/{id}/messages",
     ) -> dict[str, Any]:
-        if not message.strip():
-            raise BadRequestError("Pesan wajib diisi.")
+        normalized_message = message.strip()
+        if not normalized_message and attachment is None:
+            raise BadRequestError("Pesan wajib diisi atau lampirkan file PDF.")
         student = await self._student_for_user(current_user.id)
         chat_session = await self.session.get(ChatSession, session_id)
         if chat_session is None or chat_session.student_id != student.id:
             raise NotFoundError("Sesi chat tidak ditemukan.")
 
+        if normalized_message:
+            moderation = self._moderate_question(normalized_message)
+        else:
+            moderation = None
+        if moderation is not None:
+            await self._log_moderation_violation(
+                current_user=current_user,
+                question=normalized_message,
+                violation_type=moderation["type"],
+                reason=moderation["reason"],
+                path=request_path,
+            )
+            raise ForbiddenError(moderation["reason"])
+
         await self._consume_chat_limit(student.id)
         contexts = await self._retrieve_context(
-            chat_session.class_id, chat_session.subject_id, message
+            chat_session.class_id,
+            chat_session.subject_id,
+            normalized_message or "ringkasan file PDF siswa",
         )
-        answer = await GeminiAIClient().generate_answer(message, contexts)
+        attachment_context = await self._build_attachment_context(attachment)
+        if attachment_context:
+            contexts = [*contexts, attachment_context]
+        if contexts:
+            answer = await self._generate_ai_answer(
+                normalized_message or "Tolong bantu jelaskan isi file PDF ini.",
+                contexts,
+            )
+        else:
+            answer = "Materi belum tersedia atau belum ditemukan dalam modul pembelajaran yang relevan."
 
         user_message = ChatMessage(
             chat_session_id=session_id,
             sender_type=MessageSenderType.STUDENT,
-            message=message.strip(),
+            message=normalized_message or "[PDF context uploaded]",
+            token_used=None,
         )
         ai_message = ChatMessage(
             chat_session_id=session_id,
             sender_type=MessageSenderType.AI,
             message=answer,
+            token_used=None,
         )
         self.session.add_all([user_message, ai_message])
         await self._commit()
-        return {"question": row_to_dict(user_message), "answer": row_to_dict(ai_message)}
-
-    async def process_module(self, module_id: UUID, force_reindex: bool = False) -> dict[str, Any]:
-        module = await self.session.get(LearningModule, module_id)
-        if module is None:
-            raise NotFoundError("Modul tidak ditemukan.")
-        if module.status != ModuleStatus.PUBLISHED:
-            raise ConflictError("Hanya modul published yang dapat diproses untuk AI.")
-        if force_reindex:
-            await self.session.execute(
-                delete(ModuleChunk).where(ModuleChunk.module_id == module_id)
-            )
-
-        text = self._extract_text(module.file_url)
-        chunks = self._chunk_text(text)
-        if not chunks:
-            raise BadRequestError("File modul tidak memiliki teks yang dapat diproses.")
-
-        embedding_client = GeminiEmbeddingClient()
-        created = []
-        for content in chunks:
-            chunk = ModuleChunk(module_id=module_id, content=content)
-            self.session.add(chunk)
-            await self.session.flush()
-            chunk.embedding_id = await embedding_client.index_chunk(chunk.id, content)
-            chunk.embedding_values = await embedding_client.embed_text(content)
-            created.append(chunk)
-        await self._commit()
-        return {"processed_chunks": len(created)}
+        await self._write_audit_log(
+            user_id=current_user.id,
+            action="SEND_CHAT_MESSAGE",
+            target_type="chat_sessions",
+            target_id=session_id,
+        )
+        return {
+            "question": row_to_dict(user_message),
+            "answer": row_to_dict(ai_message),
+            "context_count": len(contexts),
+            "attachment_used": attachment is not None,
+        }
 
     async def get_my_chat_limit(self, current_user: CurrentUser) -> dict[str, Any]:
         student = await self._student_for_user(current_user.id)
         limit = await self._get_or_create_limit(student.id, date.today())
         return row_to_dict(limit) | {"remaining": max(limit.limit_count - limit.used_count, 0)}
 
-    async def create_module_for_teacher(
+    async def list_chat_limits(self, *, page: int = 1, page_size: int = 20) -> dict[str, Any]:
+        stmt = select(ChatLimit).options(selectinload(ChatLimit.student)).order_by(desc(ChatLimit.date))
+        total = await self.session.scalar(select(func.count()).select_from(ChatLimit)) or 0
+        rows = (await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))).all()
+        return {
+            "items": [row_to_dict(row) | {"remaining": max(row.limit_count - row.used_count, 0)} for row in rows],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+
+    async def list_admin_chat_history(
         self,
-        current_user: CurrentUser,
-        values: dict[str, Any],
+        *,
+        page: int = 1,
+        page_size: int = 20,
+        student_id: UUID | None = None,
+        class_id: UUID | None = None,
+        subject_id: UUID | None = None,
+        teacher_id: UUID | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        search: str | None = None,
+        sort_by: str | None = None,
+        sort_direction: str = "desc",
     ) -> dict[str, Any]:
-        teacher = await self._teacher_for_user(current_user.id)
-        values = values.copy()
-        values["teacher_id"] = teacher.id
-        values.setdefault("status", ModuleStatus.DRAFT)
-        return await self.create_row(LearningModule, values)
+        filters = self._build_chat_history_filters(
+            student_id=student_id,
+            class_id=class_id,
+            subject_id=subject_id,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        stmt = select(ChatSession).options(selectinload(ChatSession.messages))
+        if filters:
+            stmt = stmt.where(*filters)
+        if teacher_id is not None:
+            teacher_scope = await self._teacher_scope_conditions(teacher_id)
+            if not teacher_scope:
+                return {"items": [], "total": 0, "page": page, "page_size": page_size}
+            stmt = stmt.where(or_(*teacher_scope))
+        stmt = self._apply_chat_search(stmt, search)
+        return await self._paginate_chat_sessions(
+            stmt,
+            page=page,
+            page_size=page_size,
+            sort_by=sort_by,
+            sort_direction=sort_direction,
+        )
 
     async def list_teacher_chat_history(
         self,
@@ -379,61 +982,27 @@ class MvpService:
         student_id: UUID | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
+        search: str | None = None,
         sort_by: str | None = None,
         sort_direction: str = "desc",
     ) -> dict[str, Any]:
-        """Teacher sees only chat sessions from assigned classes/subjects or homeroom."""
-        from app.models.teaching_assignments import TeachingAssignment
-
         teacher = await self._teacher_for_user(current_user.id)
-
-        # Get teacher's assigned (class_id, subject_id) pairs
-        assignments = (
-            await self.session.scalars(
-                select(TeachingAssignment).where(TeachingAssignment.teacher_id == teacher.id)
-            )
-        ).all()
-
-        # Also check homeroom classes
-        homeroom_classes = (
-            await self.session.scalars(
-                select(SchoolClass).where(SchoolClass.homeroom_teacher_id == teacher.id)
-            )
-        ).all()
-
-        # Build OR condition: chat from assigned class+subject OR homeroom class
-        scope_conditions = []
-        for assignment in assignments:
-            scope_conditions.append(
-                (ChatSession.class_id == assignment.class_id)
-                & (ChatSession.subject_id == assignment.subject_id)
-            )
-        for hc in homeroom_classes:
-            scope_conditions.append(ChatSession.class_id == hc.id)
-
-        if not scope_conditions:
+        scope = await self._teacher_scope_conditions(teacher.id)
+        if not scope:
             return {"items": [], "total": 0, "page": page, "page_size": page_size}
-
-        filters = [or_(*scope_conditions)]
-        if class_id is not None:
-            filters.append(ChatSession.class_id == class_id)
-        if subject_id is not None:
-            filters.append(ChatSession.subject_id == subject_id)
-        if student_id is not None:
-            filters.append(ChatSession.student_id == student_id)
-        if start_date is not None:
-            filters.append(ChatSession.created_at >= start_date)
-        if end_date is not None:
-            filters.append(
-                ChatSession.created_at
-                < datetime.combine(end_date, datetime.max.time(), tzinfo=UTC)
-            )
-
-        return await self.list_rows_paginated(
-            ChatSession,
+        filters = [or_(*scope), *self._build_chat_history_filters(
+            student_id=student_id,
+            class_id=class_id,
+            subject_id=subject_id,
+            start_date=start_date,
+            end_date=end_date,
+        )]
+        stmt = select(ChatSession).options(selectinload(ChatSession.messages)).where(*filters)
+        stmt = self._apply_chat_search(stmt, search)
+        return await self._paginate_chat_sessions(
+            stmt,
             page=page,
             page_size=page_size,
-            filters=filters,
             sort_by=sort_by,
             sort_direction=sort_direction,
         )
@@ -447,53 +1016,46 @@ class MvpService:
         subject_id: UUID | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
+        search: str | None = None,
         sort_by: str | None = None,
         sort_direction: str = "desc",
     ) -> dict[str, Any]:
-        """Student sees only their own chat sessions."""
         student = await self._student_for_user(current_user.id)
-        filters = [ChatSession.student_id == student.id]
-        if subject_id is not None:
-            filters.append(ChatSession.subject_id == subject_id)
-        if start_date is not None:
-            filters.append(ChatSession.created_at >= start_date)
-        if end_date is not None:
-            filters.append(
-                ChatSession.created_at
-                < datetime.combine(end_date, datetime.max.time(), tzinfo=UTC)
-            )
-        return await self.list_rows_paginated(
-            ChatSession,
+        filters = [ChatSession.student_id == student.id, *self._build_chat_history_filters(
+            subject_id=subject_id,
+            start_date=start_date,
+            end_date=end_date,
+        )]
+        stmt = select(ChatSession).options(selectinload(ChatSession.messages)).where(*filters)
+        stmt = self._apply_chat_search(stmt, search)
+        return await self._paginate_chat_sessions(
+            stmt,
             page=page,
             page_size=page_size,
-            filters=filters,
             sort_by=sort_by,
             sort_direction=sort_direction,
         )
 
-    async def dashboard_summary(self) -> dict[str, Any]:
-        return {
-            "total_students": await self.session.scalar(select(func.count()).select_from(Student))
-            or 0,
-            "total_teachers": await self.session.scalar(select(func.count()).select_from(Teacher))
-            or 0,
-            "total_classes": await self.session.scalar(
-                select(func.count()).select_from(SchoolClass)
-            )
-            or 0,
-            "total_subjects": await self.session.scalar(select(func.count()).select_from(Subject))
-            or 0,
-            "generated_at": datetime.now(UTC).isoformat(),
-        }
-
     async def preview_migration(
-        self, from_class_id: UUID, student_ids: list[UUID]
+        self,
+        from_class_id: UUID,
+        to_class_id: UUID,
+        mode: MigrationMode,
+        student_ids: list[UUID],
     ) -> list[dict[str, Any]]:
-        stmt = select(Student).where(Student.class_id == from_class_id)
-        if student_ids:
+        if from_class_id == to_class_id:
+            raise BadRequestError("Kelas asal dan tujuan tidak boleh sama.")
+        await self._require_class(from_class_id)
+        await self._require_class(to_class_id)
+        stmt = select(Student).where(Student.class_id == from_class_id).options(selectinload(Student.user))
+        if mode == MigrationMode.SELECTED:
+            if not student_ids:
+                raise BadRequestError("student_ids wajib diisi untuk mode selected.")
             stmt = stmt.where(Student.id.in_(student_ids))
+        elif mode == MigrationMode.EXCLUDE and student_ids:
+            stmt = stmt.where(Student.id.not_in(student_ids))
         rows = (await self.session.scalars(stmt)).all()
-        return [row_to_dict(row) for row in rows]
+        return [self._serialize_student(row) for row in rows]
 
     async def confirm_migration(
         self,
@@ -501,8 +1063,12 @@ class MvpService:
         values: dict[str, Any],
     ) -> dict[str, Any]:
         students = await self.preview_migration(
-            values["from_class_id"], values.get("student_ids", [])
+            values["from_class_id"],
+            values["to_class_id"],
+            values["mode"],
+            values.get("student_ids", []),
         )
+        migrated_count = 0
         for student_data in students:
             student = await self.session.get(Student, student_data["id"])
             if student is None:
@@ -518,19 +1084,32 @@ class MvpService:
                 )
             )
             student.class_id = values["to_class_id"]
+            migrated_count += 1
         await self._commit()
-        return {"migrated_count": len(students)}
+        await self._write_audit_log(
+            user_id=current_user.id,
+            action="CLASS_MIGRATION",
+            target_type="class_migrations",
+            description=f"Migrasi {migrated_count} siswa",
+        )
+        return {"migrated_count": migrated_count}
+
+    async def list_class_migrations(self, *, page: int = 1, page_size: int = 20) -> dict[str, Any]:
+        stmt = select(ClassMigration).order_by(desc(ClassMigration.created_at))
+        total = await self.session.scalar(select(func.count()).select_from(ClassMigration)) or 0
+        rows = (await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))).all()
+        return {"items": [row_to_dict(row) for row in rows], "total": total, "page": page, "page_size": page_size}
 
     async def create_chat_history_export(
         self,
         current_user: CurrentUser,
         filters: dict[str, Any],
     ) -> dict[str, Any]:
+        scoped_data = await self._history_for_export(current_user, filters)
         export_dir = Path("exports")
         export_dir.mkdir(parents=True, exist_ok=True)
         file_path = export_dir / f"chat-history-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}.pdf"
-        rows = await self.list_rows(ChatSession)
-        self._write_pdf(file_path, rows)
+        self._write_pdf(file_path, scoped_data["items"])
         log = ExportLog(
             user_id=current_user.id,
             export_type=ExportType.CHAT_HISTORY_PDF,
@@ -539,7 +1118,90 @@ class MvpService:
         )
         self.session.add(log)
         await self._commit()
-        return row_to_dict(log)
+        await self._write_audit_log(
+            user_id=current_user.id,
+            action="EXPORT_CHAT_HISTORY",
+            target_type="export_logs",
+            target_id=log.id,
+        )
+        return row_to_dict(log) | {"exported_count": len(scoped_data["items"])}
+
+    async def dashboard_summary(self, current_user: CurrentUser) -> dict[str, Any]:
+        if current_user.role == UserRole.ADMIN:
+            return await self._admin_dashboard()
+        if current_user.role == UserRole.TEACHER:
+            return await self._teacher_dashboard(current_user)
+        return await self._student_dashboard(current_user)
+
+    async def list_audit_logs(
+        self,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+        user_id: UUID | None = None,
+        action: str | None = None,
+        target_type: str | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        sort_by: str | None = None,
+        sort_direction: str = "desc",
+    ) -> dict[str, Any]:
+        stmt = select(AuditLog).order_by(desc(AuditLog.created_at))
+        count_stmt = select(func.count()).select_from(AuditLog)
+        filters = []
+        if user_id is not None:
+            filters.append(AuditLog.user_id == user_id)
+        if action:
+            filters.append(AuditLog.action.ilike(f"%{action}%"))
+        if target_type:
+            filters.append(AuditLog.target_type == target_type)
+        if start_date is not None:
+            filters.append(AuditLog.created_at >= start_date)
+        if end_date is not None:
+            filters.append(AuditLog.created_at < datetime.combine(end_date, datetime.max.time(), tzinfo=UTC))
+        if filters:
+            stmt = stmt.where(*filters)
+            count_stmt = count_stmt.where(*filters)
+        stmt = self._apply_sorting(stmt, AuditLog, sort_by, sort_direction)
+        total = await self.session.scalar(count_stmt) or 0
+        rows = (await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))).all()
+        return {"items": [row_to_dict(row) for row in rows], "total": total, "page": page, "page_size": page_size}
+
+    async def check_moderation(self, question: str, current_user: CurrentUser | None = None) -> dict[str, Any]:
+        result = self._moderate_question(question)
+        if result is None:
+            return {"allowed": True, "reason": None}
+        if current_user is not None:
+            await self._log_moderation_violation(
+                current_user=current_user,
+                question=question,
+                violation_type=result["type"],
+                reason=result["reason"],
+                path="/api/v1/moderation/check",
+            )
+        return {"allowed": False, "reason": result["reason"], "violation_type": result["type"]}
+
+    async def list_moderation_violations(
+        self,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> dict[str, Any]:
+        stmt = select(ModerationViolation).order_by(desc(ModerationViolation.created_at))
+        total = await self.session.scalar(select(func.count()).select_from(ModerationViolation)) or 0
+        rows = (await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))).all()
+        return {"items": [row_to_dict(row) for row in rows], "total": total, "page": page, "page_size": page_size}
+
+    async def authorize_module_download(self, current_user: CurrentUser, module_id: UUID) -> str:
+        module = await self._require_module(module_id)
+        if current_user.role == UserRole.ADMIN:
+            return module.file_url
+        if current_user.role == UserRole.TEACHER:
+            teacher = await self._teacher_for_user(current_user.id)
+            if module.teacher_id != teacher.id:
+                raise ForbiddenError("Guru hanya dapat mengunduh modul miliknya sendiri.")
+            return module.file_url
+        raise ForbiddenError("Siswa tidak memiliki akses unduh modul.")
 
     async def _student_for_user(self, user_id: UUID) -> Student:
         student = await self.session.scalar(select(Student).where(Student.user_id == user_id))
@@ -553,6 +1215,31 @@ class MvpService:
             raise ForbiddenError("User bukan guru aktif.")
         return teacher
 
+    async def _require_class(self, class_id: UUID) -> SchoolClass:
+        school_class = await self.session.get(SchoolClass, class_id)
+        if school_class is None:
+            raise NotFoundError("Kelas tidak ditemukan.")
+        return school_class
+
+    async def _require_subject(self, subject_id: UUID) -> Subject:
+        subject = await self.session.get(Subject, subject_id)
+        if subject is None:
+            raise NotFoundError("Mata pelajaran tidak ditemukan.")
+        return subject
+
+    async def _require_module(self, module_id: UUID) -> LearningModule:
+        module = await self.session.get(LearningModule, module_id)
+        if module is None:
+            raise NotFoundError("Modul tidak ditemukan.")
+        return module
+
+    async def _get_owned_module(self, current_user: CurrentUser, module_id: UUID) -> LearningModule:
+        teacher = await self._teacher_for_user(current_user.id)
+        module = await self._require_module(module_id)
+        if module.teacher_id != teacher.id:
+            raise ForbiddenError("Guru hanya dapat mengakses modul miliknya sendiri.")
+        return module
+
     async def _ensure_subject_available(self, class_id: UUID, subject_id: UUID) -> None:
         exists = await self.session.scalar(
             select(ClassSubject.id).where(
@@ -563,14 +1250,28 @@ class MvpService:
         if exists is None:
             raise ForbiddenError("Mata pelajaran tidak tersedia untuk kelas siswa.")
 
+    async def _validate_teaching_assignment_scope(
+        self,
+        teacher_id: UUID,
+        class_id: UUID,
+        subject_id: UUID,
+    ) -> None:
+        await self._ensure_subject_available(class_id, subject_id)
+        teacher = await self.session.get(Teacher, teacher_id)
+        if teacher is None:
+            raise NotFoundError("Guru tidak ditemukan.")
+
     async def _get_or_create_limit(self, student_id: UUID, limit_date: date) -> ChatLimit:
         limit = await self.session.scalar(
-            select(ChatLimit).where(
-                ChatLimit.student_id == student_id, ChatLimit.date == limit_date
-            )
+            select(ChatLimit).where(ChatLimit.student_id == student_id, ChatLimit.date == limit_date)
         )
         if limit is None:
-            limit = ChatLimit(student_id=student_id, date=limit_date, limit_count=20, used_count=0)
+            limit = ChatLimit(
+                student_id=student_id,
+                date=limit_date,
+                limit_count=self.settings.default_daily_chat_limit,
+                used_count=0,
+            )
             self.session.add(limit)
             await self._commit()
             await self.session.refresh(limit)
@@ -589,35 +1290,433 @@ class MvpService:
             LearningModule.subject_id == subject_id,
             LearningModule.status == ModuleStatus.PUBLISHED,
         ]
+        stmt = select(ModuleChunk).join(LearningModule, LearningModule.id == ModuleChunk.module_id)
         if terms:
-            filters.append(or_(*[ModuleChunk.content.ilike(f"%{term}%") for term in terms]))
-        rows = (
-            await self.session.scalars(
-                select(ModuleChunk)
-                .join(LearningModule, LearningModule.id == ModuleChunk.module_id)
-                .where(*filters)
-                .limit(5)
-            )
-        ).all()
+            stmt = stmt.where(or_(*[ModuleChunk.content.ilike(f"%{term}%") for term in terms]))
+        rows = (await self.session.scalars(stmt.where(*filters).limit(5))).all()
         return [row.content for row in rows]
 
-    @staticmethod
-    def _extract_text(file_url: str) -> str:
-        path = Path(file_url)
-        if not path.exists() or not path.is_file():
-            raise NotFoundError("File modul tidak ditemukan di storage.")
-        return path.read_text(encoding="utf-8", errors="ignore")
+    async def _generate_ai_answer(self, question: str, contexts: list[str]) -> str:
+        try:
+            return await GeminiAIClient().generate_answer(question, contexts)
+        except BadRequestError:
+            return "AI provider belum dikonfigurasi. Materi sudah ditemukan tetapi jawaban otomatis belum tersedia."
+
+    def _moderate_question(self, question: str) -> dict[str, str] | None:
+        normalized = question.lower()
+        blocked = sorted(term for term in self.blocked_terms if term in normalized)
+        if blocked:
+            return {
+                "type": "abusive_language",
+                "reason": "Pertanyaan mengandung kata yang tidak pantas.",
+            }
+        if any(term in normalized for term in self.injection_terms):
+            return {
+                "type": "prompt_injection",
+                "reason": "Pertanyaan terdeteksi mencoba mengubah instruksi sistem.",
+            }
+        if any(term in normalized for term in {"porn", "seks", "bunuh", "narkoba"}):
+            return {
+                "type": "unsafe_question",
+                "reason": "Pertanyaan tidak sesuai dengan konteks pembelajaran.",
+            }
+        return None
+
+    async def _log_moderation_violation(
+        self,
+        *,
+        current_user: CurrentUser,
+        question: str,
+        violation_type: str,
+        reason: str,
+        path: str,
+    ) -> None:
+        self.session.add(
+            ModerationViolation(
+                user_id=current_user.id,
+                question=question.strip(),
+                violation_type=violation_type,
+                reason=reason,
+                path=path,
+            )
+        )
+        await self._commit()
+        await self._write_audit_log(
+            user_id=current_user.id,
+            action="MODERATION_BLOCK",
+            target_type="moderation_violations",
+            description=reason,
+        )
+
+    async def _teacher_scope_conditions(self, teacher_id: UUID) -> list[Any]:
+        assignments = (
+            await self.session.scalars(
+                select(TeachingAssignment).where(TeachingAssignment.teacher_id == teacher_id)
+            )
+        ).all()
+        homeroom_classes = (
+            await self.session.scalars(
+                select(SchoolClass).where(SchoolClass.homeroom_teacher_id == teacher_id)
+            )
+        ).all()
+        scope: list[Any] = []
+        for assignment in assignments:
+            scope.append(
+                and_(
+                    ChatSession.class_id == assignment.class_id,
+                    ChatSession.subject_id == assignment.subject_id,
+                )
+            )
+        for school_class in homeroom_classes:
+            scope.append(ChatSession.class_id == school_class.id)
+        return scope
+
+    def _build_chat_history_filters(
+        self,
+        *,
+        student_id: UUID | None = None,
+        class_id: UUID | None = None,
+        subject_id: UUID | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+    ) -> list[Any]:
+        filters = []
+        if student_id is not None:
+            filters.append(ChatSession.student_id == student_id)
+        if class_id is not None:
+            filters.append(ChatSession.class_id == class_id)
+        if subject_id is not None:
+            filters.append(ChatSession.subject_id == subject_id)
+        if start_date is not None:
+            filters.append(ChatSession.created_at >= start_date)
+        if end_date is not None:
+            filters.append(
+                ChatSession.created_at
+                < datetime.combine(end_date, datetime.max.time(), tzinfo=UTC)
+            )
+        return filters
+
+    def _apply_chat_search(self, stmt, search: str | None):
+        if not search:
+            return stmt
+        return stmt.join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id).where(
+            ChatMessage.message.ilike(f"%{search}%")
+        )
+
+    async def _paginate_chat_sessions(
+        self,
+        stmt,
+        *,
+        page: int,
+        page_size: int,
+        sort_by: str | None,
+        sort_direction: str,
+    ) -> dict[str, Any]:
+        count_stmt = select(func.count()).select_from(stmt.order_by(None).subquery())
+        total = await self.session.scalar(count_stmt) or 0
+        stmt = self._apply_sorting(stmt.distinct(ChatSession.id), ChatSession, sort_by, sort_direction)
+        rows = (
+            await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))
+        ).unique().all()
+        items = [self._serialize_chat_session(row) for row in rows]
+        return {"items": items, "total": total, "page": page, "page_size": page_size}
+
+    async def _history_for_export(
+        self,
+        current_user: CurrentUser,
+        filters: dict[str, Any],
+    ) -> dict[str, Any]:
+        common = {
+            "page": 1,
+            "page_size": 200,
+            "class_id": self._uuid_or_none(filters.get("class_id")),
+            "subject_id": self._uuid_or_none(filters.get("subject_id")),
+            "student_id": self._uuid_or_none(filters.get("student_id")),
+            "start_date": self._date_or_none(filters.get("start_date")),
+            "end_date": self._date_or_none(filters.get("end_date")),
+            "search": filters.get("search"),
+            "sort_by": filters.get("sort_by"),
+            "sort_direction": filters.get("sort_direction", "desc"),
+        }
+        if current_user.role == UserRole.ADMIN:
+            return await self.list_admin_chat_history(
+                **common,
+                teacher_id=self._uuid_or_none(filters.get("teacher_id")),
+            )
+        if current_user.role == UserRole.TEACHER:
+            return await self.list_teacher_chat_history(current_user, **common)
+        return await self.list_student_chat_history(
+            current_user,
+            page=1,
+            page_size=200,
+            subject_id=common["subject_id"],
+            start_date=common["start_date"],
+            end_date=common["end_date"],
+            search=common["search"],
+            sort_by=common["sort_by"],
+            sort_direction=common["sort_direction"],
+        )
+
+    async def _list_modules(
+        self,
+        *,
+        teacher_id: UUID | None = None,
+        page: int = 1,
+        page_size: int = 20,
+        class_id: UUID | None = None,
+        subject_id: UUID | None = None,
+        status: ModuleStatus | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        sort_by: str | None = None,
+        sort_direction: str = "desc",
+    ) -> dict[str, Any]:
+        stmt = select(LearningModule)
+        count_stmt = select(func.count()).select_from(LearningModule)
+        filters = []
+        if teacher_id is not None:
+            filters.append(LearningModule.teacher_id == teacher_id)
+        if class_id is not None:
+            filters.append(LearningModule.class_id == class_id)
+        if subject_id is not None:
+            filters.append(LearningModule.subject_id == subject_id)
+        if status is not None:
+            filters.append(LearningModule.status == status)
+        if start_date is not None:
+            filters.append(LearningModule.created_at >= start_date)
+        if end_date is not None:
+            filters.append(
+                LearningModule.created_at
+                < datetime.combine(end_date, datetime.max.time(), tzinfo=UTC)
+            )
+        if filters:
+            stmt = stmt.where(*filters)
+            count_stmt = count_stmt.where(*filters)
+        stmt = self._apply_sorting(stmt, LearningModule, sort_by, sort_direction)
+        total = await self.session.scalar(count_stmt) or 0
+        rows = (await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))).all()
+        return {
+            "items": [self._serialize_module(row) for row in rows],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+
+    async def _admin_dashboard(self) -> dict[str, Any]:
+        today = date.today()
+        today_start = datetime.combine(today, datetime.min.time(), tzinfo=UTC)
+        sessions_today = await self.session.scalar(
+            select(func.count()).select_from(ChatSession).where(ChatSession.created_at >= today_start)
+        ) or 0
+        top_student_row = (
+            await self.session.execute(
+                select(ChatSession.student_id, func.count(ChatSession.id).label("total"))
+                .group_by(ChatSession.student_id)
+                .order_by(desc("total"))
+                .limit(1)
+            )
+        ).first()
+        popular_subject_row = (
+            await self.session.execute(
+                select(ChatSession.subject_id, func.count(ChatSession.id).label("total"))
+                .group_by(ChatSession.subject_id)
+                .order_by(desc("total"))
+                .limit(1)
+            )
+        ).first()
+        trend = []
+        for offset in range(6, -1, -1):
+            day = today - timedelta(days=offset)
+            start = datetime.combine(day, datetime.min.time(), tzinfo=UTC)
+            end = start + timedelta(days=1)
+            total = await self.session.scalar(
+                select(func.count()).select_from(ChatSession).where(
+                    ChatSession.created_at >= start, ChatSession.created_at < end
+                )
+            ) or 0
+            trend.append({"date": day.isoformat(), "total_sessions": total})
+        return {
+            "total_students": await self.session.scalar(select(func.count()).select_from(Student)) or 0,
+            "total_teachers": await self.session.scalar(select(func.count()).select_from(Teacher)) or 0,
+            "total_classes": await self.session.scalar(select(func.count()).select_from(SchoolClass)) or 0,
+            "total_subjects": await self.session.scalar(select(func.count()).select_from(Subject)) or 0,
+            "total_chats_today": sessions_today,
+            "most_active_student_id": getattr(top_student_row, "student_id", None),
+            "most_active_student_total": getattr(top_student_row, "total", 0),
+            "most_popular_subject_id": getattr(popular_subject_row, "subject_id", None),
+            "most_popular_subject_total": getattr(popular_subject_row, "total", 0),
+            "chat_trend": trend,
+            "generated_at": datetime.now(UTC).isoformat(),
+        }
+
+    async def _teacher_dashboard(self, current_user: CurrentUser) -> dict[str, Any]:
+        teacher = await self._teacher_for_user(current_user.id)
+        scope = await self._teacher_scope_conditions(teacher.id)
+        chat_total = 0
+        student_total = 0
+        if scope:
+            chat_total = await self.session.scalar(
+                select(func.count()).select_from(ChatSession).where(or_(*scope))
+            ) or 0
+            class_ids = {
+                assignment.class_id
+                for assignment in (
+                    await self.session.scalars(
+                        select(TeachingAssignment).where(TeachingAssignment.teacher_id == teacher.id)
+                    )
+                ).all()
+            } | {
+                school_class.id
+                for school_class in (
+                    await self.session.scalars(
+                        select(SchoolClass).where(SchoolClass.homeroom_teacher_id == teacher.id)
+                    )
+                ).all()
+            }
+            if class_ids:
+                student_total = await self.session.scalar(
+                    select(func.count()).select_from(Student).where(Student.class_id.in_(class_ids))
+                ) or 0
+        return {
+            "teacher_id": teacher.id,
+            "total_chats": chat_total,
+            "total_students_in_scope": student_total,
+            "total_assignments": await self.session.scalar(
+                select(func.count()).select_from(TeachingAssignment).where(TeachingAssignment.teacher_id == teacher.id)
+            ) or 0,
+            "total_modules": await self.session.scalar(
+                select(func.count()).select_from(LearningModule).where(LearningModule.teacher_id == teacher.id)
+            ) or 0,
+            "generated_at": datetime.now(UTC).isoformat(),
+        }
+
+    async def _student_dashboard(self, current_user: CurrentUser) -> dict[str, Any]:
+        student = await self._student_for_user(current_user.id)
+        limit = await self._get_or_create_limit(student.id, date.today())
+        return {
+            "student_id": student.id,
+            "total_sessions": await self.session.scalar(
+                select(func.count()).select_from(ChatSession).where(ChatSession.student_id == student.id)
+            ) or 0,
+            "total_messages": await self.session.scalar(
+                select(func.count()).select_from(ChatMessage).join(
+                    ChatSession, ChatSession.id == ChatMessage.chat_session_id
+                ).where(ChatSession.student_id == student.id)
+            ) or 0,
+            "remaining_limit": max(limit.limit_count - limit.used_count, 0),
+            "limit_used": limit.used_count,
+            "limit_total": limit.limit_count,
+            "generated_at": datetime.now(UTC).isoformat(),
+        }
+
+    def _serialize_teacher(self, teacher: Teacher, *, include_detail: bool = False) -> dict[str, Any]:
+        data = row_to_dict(teacher)
+        if teacher.user is not None:
+            data["user"] = row_to_dict(teacher.user)
+            data["name"] = teacher.user.name
+            data["email"] = teacher.user.email
+            data["is_active"] = teacher.user.is_active
+        if include_detail:
+            data["homeroom_classes"] = [row_to_dict(row) for row in teacher.homeroom_of_classes]
+            data["teaching_assignments"] = [
+                row_to_dict(row)
+                | {
+                    "subject": row_to_dict(row.subject) if row.subject else None,
+                    "class": row_to_dict(row.school_class) if row.school_class else None,
+                }
+                for row in teacher.teaching_assignments
+            ]
+        return data
+
+    def _serialize_student(self, student: Student, *, include_detail: bool = False) -> dict[str, Any]:
+        data = row_to_dict(student)
+        if student.user is not None:
+            data["user"] = row_to_dict(student.user)
+            data["name"] = student.user.name
+            data["email"] = student.user.email
+            data["is_active"] = student.user.is_active
+        if student.school_class is not None:
+            data["class"] = row_to_dict(student.school_class)
+        if include_detail:
+            data["chat_session_count"] = len(student.chat_sessions)
+            data["chat_message_count"] = sum(len(session.messages) for session in student.chat_sessions)
+            latest_limit = max(student.chat_limits, key=lambda item: item.date, default=None)
+            data["latest_chat_limit"] = row_to_dict(latest_limit) if latest_limit else None
+        return data
+
+    def _serialize_module(self, module: LearningModule) -> dict[str, Any]:
+        return row_to_dict(module)
+
+    def _serialize_chat_session(self, chat_session: ChatSession) -> dict[str, Any]:
+        data = row_to_dict(chat_session)
+        messages = sorted(chat_session.messages, key=lambda item: item.created_at)
+        data["messages"] = [row_to_dict(message) for message in messages]
+        student_messages = [message for message in messages if message.sender_type == MessageSenderType.STUDENT]
+        data["question_count"] = len(student_messages)
+        data["last_question"] = student_messages[-1].message if student_messages else None
+        return data
+
+    async def _process_module_entity(
+        self,
+        module: LearningModule,
+        *,
+        force_reindex: bool = False,
+        source_text: str | None = None,
+    ) -> list[ModuleChunk]:
+        if module.status != ModuleStatus.PUBLISHED:
+            raise ConflictError("Hanya modul published yang dapat diproses untuk AI.")
+        if force_reindex:
+            await self.session.execute(delete(ModuleChunk).where(ModuleChunk.module_id == module.id))
+        elif await self.session.scalar(select(ModuleChunk.id).where(ModuleChunk.module_id == module.id)):
+            raise ConflictError("Modul sudah pernah diproses. Gunakan force_reindex.")
+
+        text = source_text if source_text is not None else extract_text_from_path(module.file_url)
+        chunks = self._chunk_text(text)
+        if not chunks:
+            raise BadRequestError("File modul tidak memiliki teks yang dapat diproses.")
+
+        embedding_client = GeminiEmbeddingClient()
+        created: list[ModuleChunk] = []
+        for page_number, content in enumerate(chunks, start=1):
+            chunk = ModuleChunk(module_id=module.id, content=content, page_number=page_number)
+            self.session.add(chunk)
+            await self.session.flush()
+            chunk.embedding_id = await embedding_client.index_chunk(chunk.id, content)
+            try:
+                chunk.embedding_values = await embedding_client.embed_text(content)
+            except BadRequestError:
+                chunk.embedding_values = None
+            created.append(chunk)
+        return created
+
+    async def _build_attachment_context(self, attachment: dict[str, Any] | None) -> str | None:
+        if attachment is None:
+            return None
+
+        filename = str(attachment.get("filename") or "")
+        content = attachment.get("content")
+        if not isinstance(content, bytes):
+            raise BadRequestError("Lampiran file tidak valid.")
+        if Path(filename).suffix.lower() != ".pdf":
+            raise BadRequestError("Lampiran chat siswa hanya mendukung file PDF.")
+        if len(content) > self.settings.max_upload_mb * 1024 * 1024:
+            raise BadRequestError(f"Ukuran file melebihi batas {self.settings.max_upload_mb} MB.")
+
+        extracted = trim_context_text(
+            extract_text_from_bytes(filename, content),
+            max_chars=self.chat_attachment_max_chars,
+        )
+        if not extracted:
+            raise BadRequestError("File PDF tidak memiliki teks yang dapat digunakan.")
+        return f"Konteks tambahan dari file PDF siswa:\n{extracted}"
 
     @staticmethod
     def _chunk_text(text: str, chunk_size: int = 1200) -> list[str]:
         normalized = " ".join(text.split())
-        return [
-            normalized[index : index + chunk_size]
-            for index in range(0, len(normalized), chunk_size)
-        ]
+        return [normalized[index: index + chunk_size] for index in range(0, len(normalized), chunk_size)]
 
     @staticmethod
-    def _write_pdf(file_path: Path, rows: list[dict[str, Any]]) -> None:
+    def _write_pdf(file_path: Path, rows: Sequence[dict[str, Any]]) -> None:
         try:
             from reportlab.lib.pagesizes import A4
             from reportlab.pdfgen import canvas
@@ -632,7 +1731,7 @@ class MvpService:
         for row in rows[:200]:
             line = (
                 f"{row.get('id')} | student={row.get('student_id')} "
-                f"| subject={row.get('subject_id')}"
+                f"| subject={row.get('subject_id')} | question={row.get('last_question') or '-'}"
             )
             pdf.drawString(48, y, line[:110])
             y -= 18
@@ -657,9 +1756,6 @@ class MvpService:
         target_id: UUID | None = None,
         description: str | None = None,
     ) -> None:
-        """Write an audit log entry. Best-effort: errors are logged but not raised."""
-        from app.models.audit_logs import AuditLog
-
         try:
             self.session.add(
                 AuditLog(
@@ -674,3 +1770,32 @@ class MvpService:
         except Exception:
             await self.session.rollback()
 
+    @staticmethod
+    def _apply_sorting(stmt, model: type, sort_by: str | None, sort_direction: str):
+        if sort_by and hasattr(model, sort_by):
+            order_func = desc if sort_direction.lower() == "desc" else asc
+            return stmt.order_by(order_func(getattr(model, sort_by)))
+        if hasattr(model, "created_at"):
+            return stmt.order_by(desc(model.created_at))
+        return stmt
+
+    @staticmethod
+    def _apply_ordering(stmt, sort_map: dict[str, Any], sort_by: str | None, sort_direction: str, fallback_model: type):
+        if sort_by and sort_by in sort_map:
+            order_func = desc if sort_direction.lower() == "desc" else asc
+            return stmt.order_by(order_func(sort_map[sort_by]))
+        if hasattr(fallback_model, "created_at"):
+            return stmt.order_by(desc(fallback_model.created_at))
+        return stmt
+
+    @staticmethod
+    def _uuid_or_none(value: Any) -> UUID | None:
+        if not value:
+            return None
+        return UUID(str(value))
+
+    @staticmethod
+    def _date_or_none(value: Any) -> date | None:
+        if not value:
+            return None
+        return date.fromisoformat(str(value))

@@ -6,8 +6,8 @@ Lokasi: `app/services/`
 
 Status umum:
 - `AuthService` sudah menangani login JWT.
-- `MvpService` menangani CRUD dan flow MVP utama untuk menjaga implementasi tetap terkendali.
-- Beberapa service domain lama masih placeholder dan perlu dipecah bertahap jika MVP berkembang.
+- `MvpService` menangani CRUD dan flow utama backend untuk fase ini: import CSV, upload modul, processing, chat, history/export, moderation, audit, dashboard, dan file access.
+- Beberapa service domain granular lama masih placeholder dan perlu dipecah bertahap jika MVP berkembang.
 
 | Service | Fungsi yang Diindikasikan | Status |
 |---|---|---|
@@ -30,7 +30,6 @@ Status umum:
 | `ModerationService` | Safety filters and prompt-injection checks | Placeholder |
 | `AuditLogService` | Audit log use cases | Placeholder |
 | `FileService` | File storage and download access | Placeholder |
-| `NotificationService` | User notifications | Placeholder |
 
 ## Repository Layer
 
@@ -73,7 +72,7 @@ Yang sudah ada:
 
 Yang belum ada:
 - Logout belum memakai token blacklist/server-side session; client diminta menghapus token.
-- Permission detail seperti ownership modul guru dan filter histori role-aware masih Perlu Verifikasi.
+- Ownership modul guru, otorisasi download file, dan filter histori role-aware utama sudah aktif.
 
 Perlu Verifikasi:
 - Payload JWT final.
@@ -151,6 +150,7 @@ Status:
 - `GeminiAIClient` tersedia dengan lazy import `google-genai`.
 - API key dibaca dari `GEMINI_API_KEY`.
 - Error upstream dinormalisasi.
+- Jika Gemini belum dikonfigurasi, chat memakai fallback aman agar endpoint tetap testable.
 
 Environment:
 - `AI_PROVIDER`
@@ -194,6 +194,7 @@ Kontrak:
 
 Status:
 - `LocalStorageClient` menyimpan file ke `UPLOAD_DIR`, validasi ekstensi dan ukuran.
+- Dipakai oleh upload modul multipart.
 - Perlu Verifikasi: strategi storage production selain local single-server.
 
 Environment:
@@ -214,15 +215,15 @@ Yang sudah berjalan:
 Yang berjalan pada level MVP:
 - Login user, JWT verification, `/auth/me`.
 - CRUD user/guru/siswa/data sekolah utama.
-- Review status modul dan processing modul published.
-- Chat siswa dengan Gemini melalui backend.
+- Import siswa CSV.
+- Upload multipart modul, auto-publish, dan processing modul published.
+- Chat siswa dengan Gemini atau fallback aman jika provider belum dikonfigurasi, termasuk konteks PDF teks-only sementara.
 - Limit chat harian default.
 - Export PDF histori chat.
 - Class migration sederhana.
 
 Perlu Verifikasi:
-- Upload multipart route belum tersedia; modul masih memakai `file_url` sesuai schema lama.
-- Parsing PDF/DOCX/PPTX production belum lengkap; ekstraksi saat ini membaca file sebagai teks.
+- Parsing DOCX/PPTX production belum lengkap; PDF sudah diekstrak sebagai teks-only.
 - Audit logging otomatis untuk semua mutasi belum lengkap.
 
 ## Aturan Bisnis yang Tampak dari Kode

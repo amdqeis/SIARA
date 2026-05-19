@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from app.api.routes.deps import get_mvp_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
-from app.core.rbac import require_roles
+from app.core.rbac import CurrentUser, require_roles
 from app.models.academic_years import AcademicYear
 from app.schemas.academic_years import AcademicYearCreate, AcademicYearUpdate
 from app.services.mvp import MvpService
@@ -48,6 +48,7 @@ async def delete_academic_year(
 @router.patch("/{id}/activate", response_model=SuccessResponse)
 async def activate_academic_year(
     id: UUID,
+    current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
-    return SuccessResponse(data=await service.activate_academic_year(id))
+    return SuccessResponse(data=await service.activate_academic_year(id, actor=current_user))

@@ -9,7 +9,6 @@ from app.api.routes.deps import get_mvp_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import require_roles
-from app.models.audit_logs import AuditLog
 from app.services.mvp import MvpService
 
 router = APIRouter(dependencies=[Depends(require_roles(UserRole.ADMIN))])
@@ -28,26 +27,15 @@ async def list_audit_logs(
     sort_direction: str = Query(default="desc"),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
-    filters = []
-    if user_id is not None:
-        filters.append(AuditLog.user_id == user_id)
-    if action is not None:
-        filters.append(AuditLog.action.ilike(f"%{action}%"))
-    if target_type is not None:
-        filters.append(AuditLog.target_type == target_type)
-    if start_date is not None:
-        filters.append(AuditLog.created_at >= start_date)
-    if end_date is not None:
-        from datetime import UTC, datetime
-
-        end_dt = datetime.combine(end_date, datetime.max.time(), tzinfo=UTC)
-        filters.append(AuditLog.created_at < end_dt)
     return SuccessResponse(
-        data=await service.list_rows_paginated(
-            AuditLog,
+        data=await service.list_audit_logs(
             page=page,
             page_size=page_size,
-            filters=filters or None,
+            user_id=user_id,
+            action=action,
+            target_type=target_type,
+            start_date=start_date,
+            end_date=end_date,
             sort_by=sort_by,
             sort_direction=sort_direction,
         )

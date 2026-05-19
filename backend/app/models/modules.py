@@ -43,11 +43,12 @@ class LearningModule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(Text)
     file_url: Mapped[str] = mapped_column(String(1000), nullable=False)
     file_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
     status: Mapped[ModuleStatus] = mapped_column(
         Enum(ModuleStatus, name="module_status"),
         nullable=False,
-        default=ModuleStatus.DRAFT,
-        server_default=ModuleStatus.DRAFT.name,
+        default=ModuleStatus.PUBLISHED,
+        server_default=ModuleStatus.PUBLISHED.value,
     )
     teacher: Mapped[Teacher] = relationship("Teacher", back_populates="modules")
     subject: Mapped[Subject] = relationship("Subject", back_populates="modules")

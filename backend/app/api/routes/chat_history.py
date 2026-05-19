@@ -9,7 +9,6 @@ from app.api.routes.deps import get_mvp_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import CurrentUser, require_roles
-from app.models.chat import ChatSession
 from app.services.mvp import MvpService
 
 router = APIRouter()
@@ -26,6 +25,7 @@ async def list_admin_chat_history(
     student_id: UUID | None = Query(default=None),
     class_id: UUID | None = Query(default=None),
     subject_id: UUID | None = Query(default=None),
+    teacher_id: UUID | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     search: str | None = Query(default=None),
@@ -33,30 +33,17 @@ async def list_admin_chat_history(
     sort_direction: str = Query(default="desc"),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
-    filters = []
-    if student_id is not None:
-        filters.append(ChatSession.student_id == student_id)
-    if class_id is not None:
-        filters.append(ChatSession.class_id == class_id)
-    if subject_id is not None:
-        filters.append(ChatSession.subject_id == subject_id)
-    if start_date is not None:
-        filters.append(ChatSession.created_at >= start_date)
-    if end_date is not None:
-        from datetime import UTC, datetime
-
-        filters.append(
-            ChatSession.created_at
-            < datetime.combine(end_date, datetime.max.time(), tzinfo=UTC)
-        )
     return SuccessResponse(
-        data=await service.list_rows_paginated(
-            ChatSession,
+        data=await service.list_admin_chat_history(
             page=page,
             page_size=page_size,
+            student_id=student_id,
+            class_id=class_id,
+            subject_id=subject_id,
+            teacher_id=teacher_id,
+            start_date=start_date,
+            end_date=end_date,
             search=search,
-            search_columns=[ChatSession.title] if search else None,
-            filters=filters or None,
             sort_by=sort_by,
             sort_direction=sort_direction,
         )
@@ -75,6 +62,7 @@ async def list_teacher_chat_history(
     student_id: UUID | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    search: str | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="desc"),
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
@@ -90,6 +78,7 @@ async def list_teacher_chat_history(
             student_id=student_id,
             start_date=start_date,
             end_date=end_date,
+            search=search,
             sort_by=sort_by,
             sort_direction=sort_direction,
         )
@@ -106,6 +95,7 @@ async def list_student_chat_history(
     subject_id: UUID | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    search: str | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="desc"),
     current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),
@@ -119,6 +109,7 @@ async def list_student_chat_history(
             subject_id=subject_id,
             start_date=start_date,
             end_date=end_date,
+            search=search,
             sort_by=sort_by,
             sort_direction=sort_direction,
         )

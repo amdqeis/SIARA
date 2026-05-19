@@ -17,7 +17,6 @@ from app.api.routes.files import router as files_router
 from app.api.routes.moderation import router as moderation_router
 from app.api.routes.module_processing import router as module_processing_router
 from app.api.routes.modules import router as modules_router
-from app.api.routes.notifications import router as notifications_router
 from app.api.routes.students import router as students_router
 from app.api.routes.subjects import router as subjects_router
 from app.api.routes.teachers import router as teachers_router
@@ -72,4 +71,3 @@ api_router.include_router(dashboards_router, tags=["dashboards"])
 api_router.include_router(moderation_router, tags=["moderation"])
 api_router.include_router(audit_logs_router, prefix="/admin/audit-logs", tags=["admin: audit logs"])
 api_router.include_router(files_router, tags=["files"])
-api_router.include_router(notifications_router, tags=["notifications"])

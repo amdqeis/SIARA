@@ -13,7 +13,7 @@ Dokumen ini adalah **index utama** untuk memahami backend Learning Arrafi. Konte
 - Entry point: `app/main.py`, wrapper runtime `main.py`.
 - Router utama: `app/api/v1/router.py`.
 - Arsitektur: `routes -> schemas -> services -> repositories -> models/db`.
-- Status saat ini: health, auth/JWT, RBAC dependency, CRUD MVP beberapa domain, chat flow Gemini, local storage, export PDF, dan migration awal sudah tersedia. Beberapa flow masih MVP/Perlu Verifikasi, terutama upload multipart, parsing dokumen selain teks, role-aware filter detail, dan deployment reverse proxy.
+- Status saat ini: health, auth/JWT, RBAC dependency, CRUD domain utama, import siswa CSV, upload multipart modul yang langsung published dan auto-processed, chat/history/export, upload PDF pada chat siswa, moderation violation logging, audit log, local storage, dan migration awal sudah tersedia. Beberapa flow masih MVP/Perlu Verifikasi, terutama parser dokumen non-teks selain PDF, vector similarity native, dan deployment production.
 
 ## Integrasi Gemini API
 
@@ -38,8 +38,8 @@ Backend menggunakan Gemini API melalui service/integration layer, bukan dari fro
 
 ### Endpoint Terkait
 
-- `POST /api/v1/admin/modules/{id}/process`: memproses chunk dan embedding modul published.
-- `POST /api/v1/student/chat-sessions/{id}/messages`: mengambil konteks modul dan memanggil Gemini.
+- `POST /api/v1/admin/modules/{id}/process`: memproses ulang chunk dan embedding modul published.
+- `POST /api/v1/student/chat-sessions/{id}/messages`: menerima pesan opsional dan PDF opsional, mengambil konteks modul, lalu memanggil Gemini.
 
 ### Catatan Security
 
@@ -63,8 +63,9 @@ Backend menggunakan Gemini API melalui service/integration layer, bukan dari fro
 - [x] `pytest` dan `ruff` berhasil pada validasi terakhir.
 - [ ] Perlu Verifikasi: database PostgreSQL production dengan extension `vector`.
 - [ ] Perlu Verifikasi: process manager, reverse proxy, HTTPS, domain, dan service log production.
-- [ ] Perlu Verifikasi: parser dokumen production untuk PDF/DOCX/PPTX; implementasi saat ini membaca file sebagai teks.
-- [ ] Perlu Verifikasi: filtering role-aware penuh untuk chat history dan teacher module ownership.
+- [ ] Perlu Verifikasi: parser dokumen production untuk DOCX/PPTX; PDF sudah diekstrak sebagai teks-only.
+- [ ] Perlu Verifikasi: similarity search pgvector native; fallback saat ini masih keyword dari chunk DB.
+- [ ] Perlu Verifikasi: background worker untuk processing modul berat.
 
 ## Peta Modul Konteks
 

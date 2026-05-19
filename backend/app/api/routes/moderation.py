@@ -1,27 +1,24 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
+from app.api.routes.deps import get_mvp_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
-from app.core.rbac import require_roles
+from app.core.rbac import CurrentUser, get_optional_current_user, require_roles
 from app.schemas.moderation import ModerationCheckRequest
+from app.services.mvp import MvpService
 
 router = APIRouter()
 
-BLOCKED_TERMS = {"anjing", "bangsat", "bodoh"}
-
 
 @router.post("/moderation/check", response_model=SuccessResponse)
-async def check_moderation(payload: ModerationCheckRequest) -> SuccessResponse:
-    normalized = payload.question.lower()
-    blocked = sorted(term for term in BLOCKED_TERMS if term in normalized)
-    return SuccessResponse(
-        data={
-            "allowed": not blocked,
-            "reason": "Mengandung kata yang tidak diizinkan." if blocked else None,
-        }
-    )
+async def check_moderation(
+    payload: ModerationCheckRequest,
+    current_user: CurrentUser | None = Depends(get_optional_current_user),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(data=await service.check_moderation(payload.question, current_user))
 
 
 @router.get(
@@ -29,5 +26,11 @@ async def check_moderation(payload: ModerationCheckRequest) -> SuccessResponse:
     response_model=SuccessResponse,
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
-async def list_moderation_violations() -> SuccessResponse:
-    return SuccessResponse(data=[])
+async def list_moderation_violations(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(
+        data=await service.list_moderation_violations(page=page, page_size=page_size)
+    )

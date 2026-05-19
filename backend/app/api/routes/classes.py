@@ -2,14 +2,13 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.api.routes.deps import get_mvp_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import require_roles
 from app.models.classes import SchoolClass
-from app.models.students import Student
 from app.schemas.classes import ClassCreate, ClassMigrationRequest, ClassUpdate
 from app.services.mvp import MvpService
 
@@ -17,8 +16,14 @@ router = APIRouter(dependencies=[Depends(require_roles(UserRole.ADMIN))])
 
 
 @router.get("", response_model=SuccessResponse)
-async def list_classes(service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
-    return SuccessResponse(data=await service.list_rows(SchoolClass))
+async def list_classes(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(
+        data=await service.list_rows_paginated(SchoolClass, page=page, page_size=page_size)
+    )
 
 
 @router.post("", response_model=SuccessResponse)
@@ -47,8 +52,9 @@ async def list_class_students(
     id: UUID,
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
-    rows = await service.list_rows(Student)
-    return SuccessResponse(data=[row for row in rows if row["class_id"] == id])
+    return SuccessResponse(
+        data=await service.list_students(page=1, page_size=200, class_id=id, sort_by="name")
+    )
 
 
 @router.post("/migrate", response_model=SuccessResponse)

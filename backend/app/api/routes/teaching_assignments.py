@@ -36,9 +36,12 @@ async def list_teaching_assignments(
 )
 async def create_teaching_assignment(
     payload: TeachingAssignmentCreate,
+    current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
-    return SuccessResponse(data=await service.create_row(TeachingAssignment, payload.model_dump()))
+    return SuccessResponse(
+        data=await service.create_teaching_assignment(payload.model_dump(), actor=current_user)
+    )
 
 
 @router.put(
@@ -49,10 +52,11 @@ async def create_teaching_assignment(
 async def update_teaching_assignment(
     id: UUID,
     payload: TeachingAssignmentUpdate,
+    current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
     return SuccessResponse(
-        data=await service.update_row(TeachingAssignment, id, payload.model_dump())
+        data=await service.update_teaching_assignment(id, payload.model_dump(), actor=current_user)
     )
 
 
@@ -63,9 +67,10 @@ async def update_teaching_assignment(
 )
 async def delete_teaching_assignment(
     id: UUID,
+    current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
-    return SuccessResponse(data=await service.delete_row(TeachingAssignment, id))
+    return SuccessResponse(data=await service.delete_teaching_assignment(id, actor=current_user))
 
 
 @router.get("/teacher/teaching-assignments", response_model=SuccessResponse)

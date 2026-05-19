@@ -9,11 +9,6 @@ class ChatSessionCreate(BaseModel):
     subject_id: UUID
     title: str | None = None
 
-
-class ChatMessageCreate(BaseModel):
-    message: str
-
-
 class ChatSessionRead(BaseModel):
     id: UUID
     student_id: UUID

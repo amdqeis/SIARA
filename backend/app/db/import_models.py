@@ -7,6 +7,7 @@ import app.models.chat_limits  # noqa: F401
 import app.models.class_migrations  # noqa: F401
 import app.models.classes  # noqa: F401
 import app.models.exports  # noqa: F401
+import app.models.moderation_violations  # noqa: F401
 import app.models.module_processing  # noqa: F401
 import app.models.modules  # noqa: F401
 import app.models.students  # noqa: F401

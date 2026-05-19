@@ -6,7 +6,6 @@ from pydantic import BaseModel
 
 
 class ModuleProcessRequest(BaseModel):
-    module_id: UUID
     force_reindex: bool = False
 
 

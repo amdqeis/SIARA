@@ -29,7 +29,7 @@ async def get_my_chat_limit(
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
 async def list_chat_limits(service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
-    return SuccessResponse(data=await service.list_rows(ChatLimit))
+    return SuccessResponse(data=await service.list_chat_limits())
 
 
 @router.post(

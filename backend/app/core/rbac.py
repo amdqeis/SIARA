@@ -63,6 +63,15 @@ async def get_current_user(
     )
 
 
+async def get_optional_current_user(
+    token: str | None = Depends(oauth2_scheme),
+    session: AsyncSession = Depends(get_session),
+) -> CurrentUser | None:
+    if not token:
+        return None
+    return await get_current_user(token, session)
+
+
 def require_roles(*allowed_roles: UserRole) -> Callable[[CurrentUser], CurrentUser]:
     def dependency(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
         if current_user.role not in allowed_roles:

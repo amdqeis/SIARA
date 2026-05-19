@@ -32,7 +32,7 @@ class StudentUpdate(BaseModel):
 
 
 class StudentImportRequest(BaseModel):
-    source_file_url: str
+    dry_run: bool = False
 
 
 class StudentRead(BaseModel):
