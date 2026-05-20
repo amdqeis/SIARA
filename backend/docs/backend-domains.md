@@ -1,6 +1,6 @@
 # Backend Domains
 
-Dokumen ini memetakan domain fitur backend yang saat ini sudah terdaftar pada router utama di [`backend/app/api/v1/router.py`](../app/api/v1/router.py).
+Dokumen ini memetakan domain fitur backend yang saat ini sudah terdaftar pada router utama di [`backend/app/api/router.py`](../app/api/router.py).
 
 ## Cara Membaca Status
 

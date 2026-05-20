@@ -14,7 +14,7 @@ uv run uvicorn main:app --reload
 Endpoint aktif mencakup:
 
 - `GET /health`
-- `GET /api/v1/health`
+- `GET /api/health`
 - auth login/logout/me
 - admin CRUD user/guru/siswa/kelas/mapel/tahun ajaran/assignment
 - import siswa CSV
@@ -37,6 +37,18 @@ Backend memakai PostgreSQL async dengan SQLAlchemy 2.0 dan Alembic.
 ```bash
 uv run alembic upgrade head
 ```
+
+Untuk mengisi dataset demo end-to-end setelah schema siap:
+
+```bash
+uv run python -m app.scripts.seed_demo
+```
+
+Catatan:
+
+- script ini melakukan hard reset tabel domain aplikasi sebelum mengisi ulang data demo
+- gunakan hanya untuk environment dev/demo, bukan production
+- akun demo memakai email yang didefinisikan di `app/scripts/seed_demo.py`
 
 ## Peta Dokumentasi
 

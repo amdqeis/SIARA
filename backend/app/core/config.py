@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     app_name: str = "Learning Arrafi API"
     app_env: str = "local"
     debug: bool = False
-    api_v1_prefix: str = "/api/v1"
+    api_prefix: str = "/api"
 
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/learning_arrafi"
 

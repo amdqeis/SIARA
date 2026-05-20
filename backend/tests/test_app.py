@@ -34,7 +34,7 @@ async def test_root_health() -> None:
 @pytest.mark.anyio
 async def test_api_health() -> None:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.get("/api/v1/health")
+        response = await client.get("/api/health")
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
@@ -47,19 +47,20 @@ async def test_openapi_contains_srs_routes() -> None:
 
     assert response.status_code == 200
     paths = response.json()["paths"]
-    assert "/api/v1/auth/login" in paths
-    assert "/api/v1/admin/teachers" in paths
-    assert "/api/v1/student/chat-sessions/{id}/messages" in paths
-    assert "/api/v1/exports/chat-history/pdf" in paths
-    assert "/api/v1/notifications" not in paths
-    assert "/api/v1/admin/modules/{id}/approve" not in paths
-    assert "/api/v1/admin/modules/{id}/reject" not in paths
+    assert "/api/auth/login" in paths
+    assert "/api/admin/teachers" in paths
+    assert "/api/student/chat-sessions/{id}/messages" in paths
+    assert "/api/exports/chat-history/pdf" in paths
+    assert "/api/v1/auth/login" not in paths
+    assert "/api/notifications" not in paths
+    assert "/api/admin/modules/{id}/approve" not in paths
+    assert "/api/admin/modules/{id}/reject" not in paths
 
 
 @pytest.mark.anyio
 async def test_moderation_endpoint_returns_standard_success() -> None:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.post("/api/v1/moderation/check", json={"question": "Halo"})
+        response = await client.post("/api/moderation/check", json={"question": "Halo"})
 
     assert response.status_code == 200
     body = response.json()

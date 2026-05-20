@@ -37,9 +37,11 @@ class GeminiTestRequest(BaseModel):
     question: str
     context: list[str] = []
 
+
 @api_router.post("/gemini-test", tags=["test (development)"])
 async def test_gemini(payload: GeminiTestRequest) -> dict[str, str]:
     from app.integrations.ai.client import GeminiAIClient
+
     client = GeminiAIClient()
     answer = await client.generate_answer(payload.question, payload.context)
     return {"answer": answer}

@@ -9,7 +9,7 @@ Database yang disiapkan adalah PostgreSQL async dengan SQLAlchemy 2.0 dan `async
 Pola layer:
 
 ```text
-FastAPI app -> api/v1 router -> route handlers -> schemas -> services -> repositories -> models/db
+FastAPI app -> api router -> route handlers -> schemas -> services -> repositories -> models/db
 ```
 
 Status penting:
@@ -28,7 +28,7 @@ Fungsi:
 - Mendaftarkan exception handlers.
 - Memasang `CORSMiddleware`.
 - Mendaftarkan `GET /health`.
-- Memasang router API v1 dengan prefix `settings.api_v1_prefix`.
+- Memasang router API dengan prefix `settings.api_prefix`.
 
 Alur `create_app()`:
 1. `settings = get_settings()`.
@@ -37,7 +37,7 @@ Alur `create_app()`:
 4. `register_exception_handlers(app)`.
 5. Pasang `CORSMiddleware`.
 6. Daftarkan `/health`.
-7. `app.include_router(api_router, prefix=settings.api_v1_prefix)`.
+7. `app.include_router(api_router, prefix=settings.api_prefix)`.
 8. Export `app = create_app()`.
 
 ### `backend/main.py`
@@ -58,19 +58,19 @@ uv run uvicorn main:app --reload
 
 ### `app/api/`
 
-Layer HTTP API. Berisi router versi dan route domain.
+Layer HTTP API. Berisi router agregat dan route domain.
 
 Kapan dimodifikasi:
 - Saat menambah/mengubah endpoint.
 - Saat memasang dependency auth/RBAC.
 - Saat mengubah kontrak API.
 
-### `app/api/v1/router.py`
+### `app/api/router.py`
 
-Router agregat API v1.
+Router agregat API.
 
 Fungsi:
-- Menyediakan `GET /api/v1/health`.
+- Menyediakan `GET /api/health`.
 - Include semua router domain: auth, users, teachers, students, classes, subjects, modules, chat, exports, dan lainnya.
 
 ### `app/api/routes/`
@@ -159,7 +159,7 @@ Test backend:
 
 Health endpoint:
 1. Request masuk ke FastAPI.
-2. Handler `/health` atau `/api/v1/health` memanggil `build_health_response()`.
+2. Handler `/health` atau `/api/health` memanggil `build_health_response()`.
 3. Response berisi `status`, `app`, dan `environment`.
 
 Endpoint domain MVP:

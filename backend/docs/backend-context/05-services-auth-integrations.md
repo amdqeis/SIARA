@@ -62,7 +62,7 @@ Yang sudah ada:
 - `verify_password(password, password_hash)`.
 - `create_access_token(subject, expires_delta, extra_claims)`.
 - `decode_access_token(token)`.
-- `OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)`.
+- `OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)`.
 - Model `CurrentUser`.
 - Enum role `admin`, `teacher`, `student`.
 - Login route aktif.
@@ -109,7 +109,7 @@ Format `501`:
     "code": "FEATURE_NOT_IMPLEMENTED",
     "message": "Fitur FR-... belum diimplementasikan.",
     "feature": "FR-...",
-    "path": "/api/v1/..."
+    "path": "/api/..."
   }
 }
 ```
@@ -122,7 +122,7 @@ Format `422` validation error:
   "error": {
     "code": "VALIDATION_ERROR",
     "message": "Request tidak valid.",
-    "path": "/api/v1/...",
+    "path": "/api/...",
     "details": []
   }
 }

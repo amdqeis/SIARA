@@ -11,8 +11,8 @@ Tujuan flow ini adalah membantu engineer baru memahami titik masuk utama backend
 Request masuk ke aplikasi dalam urutan berikut:
 
 1. `main.py` mengekspor `app` dari [`backend/app/main.py`](../app/main.py).
-2. `create_app()` membuat instance `FastAPI` dan memasang middleware, health endpoint, exception handler, dan router API v1.
-3. `api_router` di [`backend/app/api/v1/router.py`](../app/api/v1/router.py) memilih route domain yang sesuai.
+2. `create_app()` membuat instance `FastAPI` dan memasang middleware, health endpoint, exception handler, dan router API.
+3. `api_router` di [`backend/app/api/router.py`](../app/api/router.py) memilih route domain yang sesuai.
 4. Route domain di `backend/app/api/routes/*.py` menerima request dan memvalidasi payload menggunakan schema Pydantic dari `backend/app/schemas/`.
 5. Pada desain target, route akan meneruskan request ke service di `backend/app/services/`.
 6. Service akan memanggil repository di `backend/app/repositories/`.
@@ -32,7 +32,7 @@ Flow di atas belum sepenuhnya aktif.
 
 Flow yang sudah benar-benar berjalan saat ini adalah health check:
 
-1. Request masuk ke `/health` atau `/api/v1/health`.
+1. Request masuk ke `/health` atau `/api/health`.
 2. Handler memanggil `build_health_response()` dari [`backend/app/common/health.py`](../app/common/health.py).
 3. Response dikembalikan dengan model `HealthResponse` dari [`backend/app/common/responses.py`](../app/common/responses.py).
 

@@ -60,5 +60,5 @@ async def list_class_students(
 @router.post("/migrate", response_model=SuccessResponse)
 async def migrate_class(payload: ClassMigrationRequest) -> SuccessResponse:
     return SuccessResponse(
-        data={"message": "Gunakan /api/v1/admin/class-migrations untuk migrasi MVP."}
+        data={"message": "Gunakan /api/admin/class-migrations untuk migrasi MVP."}
     )

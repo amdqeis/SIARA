@@ -848,7 +848,7 @@ class MvpService:
         message: str,
         *,
         attachment: dict[str, Any] | None = None,
-        request_path: str = "/api/v1/student/chat-sessions/{id}/messages",
+        request_path: str = "/api/student/chat-sessions/{id}/messages",
     ) -> dict[str, Any]:
         normalized_message = message.strip()
         if not normalized_message and attachment is None:
@@ -1177,7 +1177,7 @@ class MvpService:
                 question=question,
                 violation_type=result["type"],
                 reason=result["reason"],
-                path="/api/v1/moderation/check",
+                path="/api/moderation/check",
             )
         return {"allowed": False, "reason": result["reason"], "violation_type": result["type"]}
 

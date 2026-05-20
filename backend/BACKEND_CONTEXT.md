@@ -11,7 +11,7 @@ Dokumen ini adalah **index utama** untuk memahami backend Learning Arrafi. Konte
 - Database: PostgreSQL async via SQLAlchemy 2.0 + `asyncpg`.
 - Migration: Alembic; migration awal tersedia di `alembic/versions/20260519_0001_initial_schema.py`.
 - Entry point: `app/main.py`, wrapper runtime `main.py`.
-- Router utama: `app/api/v1/router.py`.
+- Router utama: `app/api/router.py`.
 - Arsitektur: `routes -> schemas -> services -> repositories -> models/db`.
 - Status saat ini: health, auth/JWT, RBAC dependency, CRUD domain utama, import siswa CSV, upload multipart modul yang langsung published dan auto-processed, chat/history/export, upload PDF pada chat siswa, moderation violation logging, audit log, local storage, dan migration awal sudah tersedia. Beberapa flow masih MVP/Perlu Verifikasi, terutama parser dokumen non-teks selain PDF, vector similarity native, dan deployment production.
 
@@ -38,8 +38,8 @@ Backend menggunakan Gemini API melalui service/integration layer, bukan dari fro
 
 ### Endpoint Terkait
 
-- `POST /api/v1/admin/modules/{id}/process`: memproses ulang chunk dan embedding modul published.
-- `POST /api/v1/student/chat-sessions/{id}/messages`: menerima pesan opsional dan PDF opsional, mengambil konteks modul, lalu memanggil Gemini.
+- `POST /api/admin/modules/{id}/process`: memproses ulang chunk dan embedding modul published.
+- `POST /api/student/chat-sessions/{id}/messages`: menerima pesan opsional dan PDF opsional, mengambil konteks modul, lalu memanggil Gemini.
 
 ### Catatan Security
 
@@ -55,7 +55,7 @@ Backend menggunakan Gemini API melalui service/integration layer, bukan dari fro
 - [x] Secret tidak hardcoded.
 - [x] Database connection memakai `DATABASE_URL`.
 - [x] Migration awal tersedia.
-- [x] Health check tersedia di `/health` dan `/api/v1/health`.
+- [x] Health check tersedia di `/health` dan `/api/health`.
 - [x] Auth login, JWT verification, `/auth/me`, dan logout-safe response tersedia.
 - [x] Role guard tersedia dan dipasang pada endpoint admin/teacher/student utama.
 - [x] Error response domain memakai format standar aman.

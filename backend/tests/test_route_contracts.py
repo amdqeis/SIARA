@@ -82,7 +82,7 @@ async def test_teacher_module_upload_accepts_multipart_payload() -> None:
     }
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.post("/api/v1/teacher/modules", files=payload)
+        response = await client.post("/api/teacher/modules", files=payload)
 
     app.dependency_overrides.clear()
 
@@ -105,7 +105,7 @@ async def test_student_import_accepts_csv_upload() -> None:
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
-            "/api/v1/admin/students/import",
+            "/api/admin/students/import",
             files={"file": ("students.csv", csv_content, "text/csv")},
             data={"dry_run": "true"},
         )
@@ -126,7 +126,7 @@ async def test_module_processing_route_only_needs_force_reindex_body() -> None:
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
-            f"/api/v1/admin/modules/{module_id}/process",
+            f"/api/admin/modules/{module_id}/process",
             json={"force_reindex": True},
         )
 
@@ -183,7 +183,7 @@ async def test_student_chat_message_accepts_message_only() -> None:
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
-            f"/api/v1/student/chat-sessions/{session_id}/messages",
+            f"/api/student/chat-sessions/{session_id}/messages",
             files={"message": (None, "Jelaskan fotosintesis")},
         )
 
@@ -203,7 +203,7 @@ async def test_student_chat_message_accepts_pdf_only() -> None:
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
-            f"/api/v1/student/chat-sessions/{session_id}/messages",
+            f"/api/student/chat-sessions/{session_id}/messages",
             files={"file": ("lampiran.pdf", build_pdf_bytes(), "application/pdf")},
         )
 
@@ -223,7 +223,7 @@ async def test_student_chat_message_accepts_message_and_pdf() -> None:
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
-            f"/api/v1/student/chat-sessions/{session_id}/messages",
+            f"/api/student/chat-sessions/{session_id}/messages",
             files={
                 "message": (None, "Ringkas file ini"),
                 "file": ("lampiran.pdf", build_pdf_bytes(), "application/pdf"),
@@ -245,7 +245,7 @@ async def test_student_chat_message_rejects_empty_payload() -> None:
     session_id = uuid4()
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.post(f"/api/v1/student/chat-sessions/{session_id}/messages", files={})
+        response = await client.post(f"/api/student/chat-sessions/{session_id}/messages", files={})
 
     app.dependency_overrides.clear()
 
@@ -262,7 +262,7 @@ async def test_student_chat_message_rejects_non_pdf_attachment() -> None:
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
-            f"/api/v1/student/chat-sessions/{session_id}/messages",
+            f"/api/student/chat-sessions/{session_id}/messages",
             files={"file": ("catatan.txt", b"halo", "text/plain")},
         )
 

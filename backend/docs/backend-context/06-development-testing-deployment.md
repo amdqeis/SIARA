@@ -21,7 +21,7 @@ Health check:
 
 ```bash
 curl http://localhost:8000/health
-curl http://localhost:8000/api/v1/health
+curl http://localhost:8000/api/health
 ```
 
 ## Testing
@@ -48,7 +48,7 @@ Catatan:
 Test yang ada:
 - `test_app.py`
   - `GET /health`.
-  - `GET /api/v1/health`.
+  - `GET /api/health`.
   - OpenAPI memuat route penting.
   - Moderation MVP mengembalikan response sukses standar.
   - Import module bersih.

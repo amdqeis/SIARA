@@ -16,7 +16,7 @@ File `.env` lokal tidak boleh disalin ke dokumentasi karena dapat berisi secret.
 | `APP_NAME` | Nama aplikasi FastAPI dan health response | Tidak, punya default | `Learning Arrafi API` |
 | `APP_ENV` | Environment aplikasi; memengaruhi logging | Tidak, punya default | `local` |
 | `DEBUG` | Mode debug dan SQL echo | Tidak, punya default | `true` |
-| `API_V1_PREFIX` | Prefix router API v1 | Tidak, punya default | `/api/v1` |
+| `API_PREFIX` | Prefix router API | Tidak, punya default | `/api` |
 | `DATABASE_URL` | URL koneksi PostgreSQL async | Ya untuk runtime database nyata | `postgresql+asyncpg://user:password@localhost:5432/learning_arrafi` |
 | `JWT_SECRET_KEY` | Secret signing JWT | Ya untuk auth nyata | `change-me-in-production` |
 | `JWT_ALGORITHM` | Algoritma JWT | Tidak, punya default | `HS256` |

@@ -16,7 +16,7 @@ from app.core.security import decode_access_token
 from app.db.session import get_session
 from app.models.users import User
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 
 class CurrentUser(BaseModel):

@@ -22,7 +22,7 @@ Pembagian ini sudah jelas di struktur folder, walau implementasi tiap layer belu
 
 Folder `api/` berisi definisi route HTTP.
 
-- `api/v1/router.py` adalah agregator router utama.
+- `api/router.py` adalah agregator router utama.
 - `api/routes/*.py` memecah endpoint berdasarkan domain.
 - Layer ini menangani path, method, status code, schema request, dan kontrak HTTP.
 

@@ -37,9 +37,9 @@ App dibuat melalui fungsi `create_app()` di [`backend/app/main.py`](../app/main.
 - mendaftarkan exception handler
 - menambahkan `CORSMiddleware`
 - menambahkan route `/health`
-- memasang router API v1 dengan prefix dari `settings.api_v1_prefix`
+- memasang router API dengan prefix dari `settings.api_prefix`
 
-Router domain terkumpul di [`backend/app/api/v1/router.py`](../app/api/v1/router.py). File ini menjadi tempat semua route domain di-include ke dalam satu `APIRouter`.
+Router domain terkumpul di [`backend/app/api/router.py`](../app/api/router.py). File ini menjadi tempat semua route domain di-include ke dalam satu `APIRouter`.
 
 ## Konfigurasi Environment
 
@@ -47,7 +47,7 @@ Konfigurasi aplikasi dikelola oleh [`backend/app/core/config.py`](../app/core/co
 
 Variabel utama yang saat ini digunakan:
 
-- `APP_NAME`, `APP_ENV`, `DEBUG`, `API_V1_PREFIX`
+- `APP_NAME`, `APP_ENV`, `DEBUG`, `API_PREFIX`
 - `DATABASE_URL`
 - `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`
 - `CORS_ORIGINS`
