@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pytest
+
 from app.core.constants import ExportType, MessageSenderType, ModuleStatus, UserRole
+from app.core.exceptions import BadRequestError
 from app.core.security import hash_password, verify_password
-from app.scripts.seed_demo import DEMO_CREDENTIALS, build_seed_blueprint
+from app.scripts.seed_data import DEMO_CREDENTIALS, build_seed_blueprint
+from app.scripts.seed_demo import _ensure_non_production_seed, reset_database, seed_demo
 
 
 def test_seed_blueprint_covers_expected_record_counts() -> None:
@@ -126,3 +132,130 @@ def test_seed_blueprint_uses_non_versioned_api_paths() -> None:
     blueprint = build_seed_blueprint()
 
     assert blueprint["moderation_violations"][0]["path"] == "/api/moderation/check"
+
+
+def test_seed_demo_blocks_production_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "app.scripts.seed_demo.get_settings",
+        lambda: SimpleNamespace(app_env="production"),
+    )
+
+    with pytest.raises(BadRequestError, match="production"):
+        _ensure_non_production_seed()
+
+
+@pytest.mark.asyncio
+async def test_reset_database_uses_metadata_drop_and_create(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    call_order: list[str] = []
+
+    def fake_drop_all(connection) -> None:
+        assert connection == "sync-connection"
+        call_order.append("drop_all")
+
+    def fake_create_all(connection) -> None:
+        assert connection == "sync-connection"
+        call_order.append("create_all")
+
+    class DummyConnection:
+        async def run_sync(self, fn) -> None:
+            fn("sync-connection")
+
+    class DummyBeginContext:
+        async def __aenter__(self):
+            return DummyConnection()
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    class DummyEngine:
+        def begin(self):
+            return DummyBeginContext()
+
+    monkeypatch.setattr("app.scripts.seed_demo._get_engine", lambda: DummyEngine())
+    monkeypatch.setattr("app.scripts.seed_demo.Base.metadata.drop_all", fake_drop_all)
+    monkeypatch.setattr("app.scripts.seed_demo.Base.metadata.create_all", fake_create_all)
+
+    await reset_database()
+
+    assert call_order == ["drop_all", "create_all"]
+
+
+@pytest.mark.asyncio
+async def test_seed_demo_resets_schema_then_runs_seed_steps_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    call_order: list[str] = []
+
+    async def fake_reset_database() -> None:
+        call_order.append("drop_all")
+        call_order.append("create_all")
+
+    async def fake_seed_users_and_profiles(session, blueprint) -> None:
+        assert blueprint == {"users": [{"id": "demo"}]}
+        call_order.append("seed_users_and_profiles")
+
+    async def fake_seed_academic_structure(session, blueprint) -> None:
+        call_order.append("seed_academic_structure")
+
+    async def fake_seed_learning_content(session, blueprint) -> None:
+        call_order.append("seed_learning_content")
+
+    async def fake_seed_student_activity(session, blueprint) -> None:
+        call_order.append("seed_student_activity")
+
+    async def fake_seed_operational_logs(session, blueprint) -> None:
+        call_order.append("seed_operational_logs")
+
+    class DummySession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def commit(self) -> None:
+            call_order.append("commit")
+
+    monkeypatch.setattr(
+        "app.scripts.seed_demo.get_settings",
+        lambda: SimpleNamespace(app_env="dev"),
+    )
+    monkeypatch.setattr(
+        "app.scripts.seed_demo.build_seed_blueprint",
+        lambda: {"users": [{"id": "demo"}]},
+    )
+    monkeypatch.setattr("app.scripts.seed_demo.reset_database", fake_reset_database)
+    monkeypatch.setattr("app.scripts.seed_demo.seed_users_and_profiles", fake_seed_users_and_profiles)
+    monkeypatch.setattr("app.scripts.seed_demo.seed_academic_structure", fake_seed_academic_structure)
+    monkeypatch.setattr("app.scripts.seed_demo.seed_learning_content", fake_seed_learning_content)
+    monkeypatch.setattr("app.scripts.seed_demo.seed_student_activity", fake_seed_student_activity)
+    monkeypatch.setattr("app.scripts.seed_demo.seed_operational_logs", fake_seed_operational_logs)
+    monkeypatch.setattr(
+        "app.scripts.seed_demo.SEED_STEPS",
+        (
+            fake_seed_users_and_profiles,
+            fake_seed_academic_structure,
+            fake_seed_learning_content,
+            fake_seed_student_activity,
+            fake_seed_operational_logs,
+        ),
+    )
+    monkeypatch.setattr(
+        "app.scripts.seed_demo._get_session_factory",
+        lambda: lambda: DummySession(),
+    )
+
+    await seed_demo()
+
+    assert call_order == [
+        "drop_all",
+        "create_all",
+        "seed_users_and_profiles",
+        "seed_academic_structure",
+        "seed_learning_content",
+        "seed_student_activity",
+        "seed_operational_logs",
+        "commit",
+    ]

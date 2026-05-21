@@ -9,6 +9,10 @@ from app.core.exceptions import BadRequestError, UpstreamServiceError, UpstreamT
 
 logger = logging.getLogger(__name__)
 
+DEPRECATED_GEMINI_MODELS = {
+    "gemini-1.5-flash": "gemini-2.5-flash",
+}
+
 
 class AIClient(Protocol):
     async def generate_answer(self, question: str, context: list[str]) -> str:
@@ -64,9 +68,41 @@ class GeminiAIClient:
         settings = get_settings()
         try:
             from google import genai
+            from google.genai import errors, types
         except ImportError as exc:
             raise UpstreamServiceError("Dependency google-genai belum terinstall.") from exc
 
+        model_name = GeminiAIClient._resolve_model_name(settings.gemini_model)
         client = genai.Client(api_key=settings.gemini_api_key)
-        response = client.models.generate_content(model=settings.gemini_model, contents=prompt)
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=settings.gemini_temperature,
+                    max_output_tokens=settings.gemini_max_tokens,
+                ),
+            )
+        except errors.ClientError as exc:
+            raise UpstreamServiceError(GeminiAIClient._format_client_error(exc, model_name)) from exc
         return str(getattr(response, "text", "") or "")
+
+    @staticmethod
+    def _resolve_model_name(model_name: str) -> str:
+        normalized = model_name.strip()
+        replacement = DEPRECATED_GEMINI_MODELS.get(normalized)
+        if replacement:
+            logger.warning(
+                "Configured Gemini model '%s' is deprecated; using '%s' instead.",
+                normalized,
+                replacement,
+            )
+            return replacement
+        return normalized
+
+    @staticmethod
+    def _format_client_error(exc: Exception, model_name: str) -> str:
+        details = getattr(exc, "message", "") or str(exc)
+        if "not found" in details.lower():
+            return f"Model Gemini '{model_name}' tidak tersedia untuk generateContent. Periksa GEMINI_MODEL."
+        return f"Gemini request gagal: {details}"
