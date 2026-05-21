@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import APIRouter, Depends
 
 from app.api.routes.deps import get_mvp_service
@@ -50,7 +48,7 @@ async def create_teaching_assignment(
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
 async def update_teaching_assignment(
-    id: UUID,
+    id: int,
     payload: TeachingAssignmentUpdate,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
@@ -66,7 +64,7 @@ async def update_teaching_assignment(
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
 async def delete_teaching_assignment(
-    id: UUID,
+    id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:

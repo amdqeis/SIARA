@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy import ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.academic_years import AcademicYear
@@ -17,7 +15,7 @@ if TYPE_CHECKING:
     from app.models.teachers import Teacher
 
 
-class TeachingAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class TeachingAssignment(IntegerPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "teaching_assignments"
     __table_args__ = (
         UniqueConstraint(
@@ -29,26 +27,26 @@ class TeachingAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
     )
 
-    teacher_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    teacher_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("teachers.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
-    class_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    class_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("classes.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
-    subject_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    subject_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("subjects.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
-    academic_year_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    academic_year_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("academic_years.id"),
         nullable=False,
         index=True,

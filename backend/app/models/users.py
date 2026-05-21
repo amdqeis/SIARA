@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Enum, String, text
+from sqlalchemy import Boolean, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.constants import UserRole
 from app.db.base import Base
-from app.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.enums import values_enum
+from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.audit_logs import AuditLog
@@ -17,13 +18,13 @@ if TYPE_CHECKING:
     from app.models.teachers import Teacher
 
 
-class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class User(IntegerPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "users"
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    role: Mapped[UserRole] = mapped_column(Enum(UserRole, name="user_role"), nullable=False)
+    role: Mapped[UserRole] = mapped_column(values_enum(UserRole, name="user_role"), nullable=False)
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

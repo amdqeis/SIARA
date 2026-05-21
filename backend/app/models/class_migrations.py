@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Text
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy import ForeignKey, Integer, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import CreatedAtMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import CreatedAtMixin, IntegerPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.academic_years import AcademicYear
@@ -17,33 +15,33 @@ if TYPE_CHECKING:
     from app.models.users import User
 
 
-class ClassMigration(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+class ClassMigration(IntegerPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "class_migrations"
 
-    student_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    student_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("students.id"),
         nullable=False,
         index=True,
     )
-    from_class_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    from_class_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("classes.id"),
         nullable=False,
     )
-    to_class_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    to_class_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("classes.id"),
         nullable=False,
     )
-    academic_year_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    academic_year_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("academic_years.id"),
         nullable=False,
         index=True,
     )
-    migrated_by_admin_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    migrated_by_admin_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("users.id"),
         nullable=False,
     )

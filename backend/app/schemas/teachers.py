@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from pydantic import BaseModel, EmailStr
 
 
@@ -25,8 +23,8 @@ class TeacherUpdate(BaseModel):
 
 
 class TeacherRead(BaseModel):
-    id: UUID
-    user_id: UUID
+    id: int
+    user_id: int
     nip: str
     phone: str | None = None
     address: str | None = None

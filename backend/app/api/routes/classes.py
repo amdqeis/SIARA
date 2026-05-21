@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import APIRouter, Depends, Query
 
 from app.api.routes.deps import get_mvp_service
@@ -35,7 +33,7 @@ async def create_class(
 
 @router.put("/{id}", response_model=SuccessResponse)
 async def update_class(
-    id: UUID,
+    id: int,
     payload: ClassUpdate,
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
@@ -43,13 +41,13 @@ async def update_class(
 
 
 @router.delete("/{id}", response_model=SuccessResponse)
-async def delete_class(id: UUID, service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+async def delete_class(id: int, service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
     return SuccessResponse(data=await service.delete_row(SchoolClass, id))
 
 
 @router.get("/{id}/students", response_model=SuccessResponse)
 async def list_class_students(
-    id: UUID,
+    id: int,
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
     return SuccessResponse(

@@ -1,19 +1,21 @@
 from __future__ import annotations
 
-import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, func
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy import DateTime, Integer, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 
-class UUIDPrimaryKeyMixin:
-    id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+class IntegerPrimaryKeyMixin:
+    id: Mapped[int] = mapped_column(
+        Integer,
         primary_key=True,
-        default=uuid.uuid4,
+        autoincrement=True,
     )
+
+
+# Backward-compatible alias while the codebase finishes moving away from the old name.
+UUIDPrimaryKeyMixin = IntegerPrimaryKeyMixin
 
 
 class TimestampMixin:

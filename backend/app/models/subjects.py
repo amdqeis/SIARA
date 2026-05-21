@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.chat import ChatSession
@@ -17,7 +15,7 @@ if TYPE_CHECKING:
     from app.models.teaching_assignments import TeachingAssignment
 
 
-class Subject(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class Subject(IntegerPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "subjects"
 
     name: Mapped[str] = mapped_column(String(150), nullable=False, unique=True, index=True)
@@ -40,18 +38,18 @@ class Subject(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
-class ClassSubject(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class ClassSubject(IntegerPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "class_subjects"
     __table_args__ = (UniqueConstraint("class_id", "subject_id", name="uq_class_subject"),)
 
-    class_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    class_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("classes.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
-    subject_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    subject_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("subjects.id", ondelete="CASCADE"),
         nullable=False,
         index=True,

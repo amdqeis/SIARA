@@ -1,18 +1,16 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from pydantic import BaseModel
 
 
 class ChatSessionCreate(BaseModel):
-    subject_id: UUID
+    subject_id: int
     title: str | None = None
 
 class ChatSessionRead(BaseModel):
-    id: UUID
-    student_id: UUID
-    class_id: UUID
-    subject_id: UUID
-    academic_year_id: UUID
+    id: int
+    student_id: int
+    class_id: int
+    subject_id: int
+    academic_year_id: int
     title: str | None = None

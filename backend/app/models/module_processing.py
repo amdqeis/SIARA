@@ -1,24 +1,22 @@
 from __future__ import annotations
 
-import uuid
 from typing import TYPE_CHECKING
 
 from sqlalchemy import JSON, ForeignKey, Integer, String, Text
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import CreatedAtMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import CreatedAtMixin, IntegerPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.modules import LearningModule
 
 
-class ModuleChunk(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+class ModuleChunk(IntegerPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "module_chunks"
 
-    module_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    module_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("modules.id", ondelete="CASCADE"),
         nullable=False,
         index=True,

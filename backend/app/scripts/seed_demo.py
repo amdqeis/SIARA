@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from app.core.config import get_settings
@@ -39,6 +40,57 @@ def _ensure_non_production_seed() -> None:
     settings = get_settings()
     if settings.app_env.lower() in {"prod", "production"}:
         raise BadRequestError("Seed demo hard reset ditolak pada environment production.")
+
+
+def _build_seed_pdf_bytes(title: str, description: str | None = None) -> bytes:
+    lines = [title.strip()]
+    if description:
+        lines.append(description.strip())
+    text = " - ".join(line for line in lines if line)
+    pdf_body = f"""%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 200] /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 72 >>
+stream
+BT
+/F1 12 Tf
+50 140 Td
+({text}) Tj
+ET
+endstream
+endobj
+xref
+0 5
+0000000000 65535 f 
+0000000010 00000 n 
+0000000063 00000 n 
+0000000122 00000 n 
+0000000200 00000 n 
+trailer
+<< /Root 1 0 R /Size 5 >>
+startxref
+310
+%%EOF
+"""
+    return pdf_body.encode("utf-8")
+
+
+def _ensure_seed_module_files(blueprint: SeedBlueprint) -> None:
+    settings = get_settings()
+    storage_root = getattr(settings, "storage_absolute_dir", Path.cwd() / "storage")
+    for row in blueprint.get("modules", []):
+        relative_path = Path(row["file_path"])
+        absolute_path = storage_root / relative_path
+        absolute_path.parent.mkdir(parents=True, exist_ok=True)
+        absolute_path.write_bytes(_build_seed_pdf_bytes(row["title"], row.get("description")))
 
 
 async def reset_database() -> None:
@@ -134,6 +186,7 @@ SEED_STEPS: tuple[SeedStep, ...] = (
 async def seed_demo() -> None:
     _ensure_non_production_seed()
     blueprint = build_seed_blueprint()
+    _ensure_seed_module_files(blueprint)
 
     await reset_database()
 

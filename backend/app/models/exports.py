@@ -1,31 +1,30 @@
 from __future__ import annotations
 
-import uuid
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, Enum, ForeignKey, String
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy import JSON, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.constants import ExportType
 from app.db.base import Base
-from app.db.mixins import CreatedAtMixin, UUIDPrimaryKeyMixin
+from app.db.enums import values_enum
+from app.db.mixins import CreatedAtMixin, IntegerPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.users import User
 
 
-class ExportLog(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+class ExportLog(IntegerPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "export_logs"
 
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    user_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("users.id"),
         nullable=False,
         index=True,
     )
     export_type: Mapped[ExportType] = mapped_column(
-        Enum(ExportType, name="export_type"),
+        values_enum(ExportType, name="export_type"),
         nullable=False,
     )
     filter_payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)

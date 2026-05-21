@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-import uuid
 from datetime import date
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Date, ForeignKey, String
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy import Date, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.chat import ChatSession
@@ -19,18 +17,18 @@ if TYPE_CHECKING:
     from app.models.users import User
 
 
-class Student(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class Student(IntegerPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "students"
 
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    user_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
         unique=True,
     )
     nis: Mapped[str] = mapped_column(String(100), nullable=False, unique=True, index=True)
-    class_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    class_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("classes.id"),
         nullable=False,
         index=True,

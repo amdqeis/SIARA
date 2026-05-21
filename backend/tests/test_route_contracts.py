@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -23,7 +22,31 @@ class StubService:
             "values": values,
             **kwargs,
         }
-        return {"id": str(uuid4()), **values, "file_type": "txt", "status": "published"}
+        return {
+            "id": 1,
+            **values,
+            "file_path": "modules/modul-ipa-demo.pdf",
+            "original_filename": "modul-ipa.pdf",
+            "stored_filename": "modul-ipa-demo.pdf",
+            "file_size": 1024,
+            "mime_type": "application/pdf",
+            "file_url": "/static/modules/modul-ipa-demo.pdf",
+            "status": "published",
+        }
+
+    async def get_admin_module(self, module_id):
+        self.calls["get_admin_module"] = {"module_id": module_id}
+        return {
+            "id": module_id,
+            "title": "Modul IPA",
+            "file_path": "modules/modul-ipa-demo.pdf",
+            "original_filename": "modul-ipa.pdf",
+            "stored_filename": "modul-ipa-demo.pdf",
+            "file_size": 1024,
+            "mime_type": "application/pdf",
+            "file_url": "/static/modules/modul-ipa-demo.pdf",
+            "status": "published",
+        }
 
     async def import_students_from_csv(self, csv_bytes, *, actor, dry_run):
         self.calls["import_students_from_csv"] = {
@@ -52,7 +75,7 @@ class StubService:
 
 def override_user(role: UserRole) -> CurrentUser:
     return CurrentUser(
-        id=uuid4(),
+        id=1,
         name=f"{role.value.title()} User",
         email=f"{role.value}@example.com",
         role=role,
@@ -73,12 +96,12 @@ async def test_teacher_module_upload_accepts_multipart_payload() -> None:
                 {
                     "title": "Modul IPA",
                     "description": "Bab 1",
-                    "class_id": "11111111-1111-1111-1111-111111111111",
-                    "subject_id": "22222222-2222-2222-2222-222222222222",
+                    "class_id": 1,
+                    "subject_id": 2,
                 }
             ),
         ),
-        "file": ("modul.txt", b"isi modul", "text/plain"),
+        "file": ("modul.pdf", build_pdf_bytes("Isi modul IPA"), "application/pdf"),
     }
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -89,9 +112,27 @@ async def test_teacher_module_upload_accepts_multipart_payload() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["success"] is True
-    assert stub.calls["create_module_for_teacher"]["filename"] == "modul.txt"
+    assert stub.calls["create_module_for_teacher"]["filename"] == "modul.pdf"
     assert stub.calls["create_module_for_teacher"]["values"]["title"] == "Modul IPA"
+    assert body["data"]["mime_type"] == "application/pdf"
     assert body["data"]["status"] == "published"
+
+
+@pytest.mark.anyio
+async def test_admin_module_detail_returns_metadata() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+    module_id = 10
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get(f"/api/admin/modules/{module_id}")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["get_admin_module"]["module_id"] == module_id
+    assert response.json()["data"]["file_url"] == "/static/modules/modul-ipa-demo.pdf"
 
 
 @pytest.mark.anyio
@@ -101,7 +142,7 @@ async def test_student_import_accepts_csv_upload() -> None:
     app.dependency_overrides[get_mvp_service] = lambda: stub
 
     csv_content = b"name,email,password,nis,class_id,gender,date_of_birth,phone,address\n"
-    csv_content += b"Arrafi,student@example.com,secret,123,11111111-1111-1111-1111-111111111111,L,2010-01-01,08123,Jl. Test\n"
+    csv_content += b"Arrafi,student@example.com,secret,123,1,L,2010-01-01,08123,Jl. Test\n"
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -122,7 +163,7 @@ async def test_module_processing_route_only_needs_force_reindex_body() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
     app.dependency_overrides[get_mvp_service] = lambda: stub
-    module_id = uuid4()
+    module_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -179,7 +220,7 @@ async def test_student_chat_message_accepts_message_only() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
     app.dependency_overrides[get_mvp_service] = lambda: stub
-    session_id = uuid4()
+    session_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -199,7 +240,7 @@ async def test_student_chat_message_accepts_pdf_only() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
     app.dependency_overrides[get_mvp_service] = lambda: stub
-    session_id = uuid4()
+    session_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -219,7 +260,7 @@ async def test_student_chat_message_accepts_message_and_pdf() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
     app.dependency_overrides[get_mvp_service] = lambda: stub
-    session_id = uuid4()
+    session_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -242,7 +283,7 @@ async def test_student_chat_message_rejects_empty_payload() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
     app.dependency_overrides[get_mvp_service] = lambda: stub
-    session_id = uuid4()
+    session_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(f"/api/student/chat-sessions/{session_id}/messages", files={})
@@ -258,7 +299,7 @@ async def test_student_chat_message_rejects_non_pdf_attachment() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
     app.dependency_overrides[get_mvp_service] = lambda: stub
-    session_id = uuid4()
+    session_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(

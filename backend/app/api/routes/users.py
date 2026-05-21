@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import APIRouter, Depends
 
 from app.api.routes.deps import get_mvp_service
@@ -30,13 +28,13 @@ async def create_user(
 
 
 @router.get("/admin/users/{id}", response_model=SuccessResponse)
-async def get_user(id: UUID, service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+async def get_user(id: int, service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
     return SuccessResponse(data=await service.get_row(User, id))
 
 
 @router.put("/admin/users/{id}", response_model=SuccessResponse)
 async def update_user(
-    id: UUID,
+    id: int,
     payload: UserUpdate,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
@@ -48,7 +46,7 @@ async def update_user(
 
 @router.delete("/admin/users/{id}", response_model=SuccessResponse)
 async def delete_user(
-    id: UUID,
+    id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:

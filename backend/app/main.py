@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 from app.common.health import build_health_response
@@ -35,6 +36,13 @@ def create_app() -> FastAPI:
     @app.get("/health", response_model=HealthResponse, tags=["health"])
     async def health() -> HealthResponse:
         return build_health_response()
+
+    settings.module_storage_absolute_dir.mkdir(parents=True, exist_ok=True)
+    app.mount(
+        settings.public_file_base_url,
+        StaticFiles(directory=settings.module_storage_absolute_dir),
+        name="module-storage",
+    )
 
     app.include_router(api_router, prefix=settings.api_prefix)
     return app

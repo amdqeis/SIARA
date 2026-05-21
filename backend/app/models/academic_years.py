@@ -7,7 +7,7 @@ from sqlalchemy import Boolean, Date, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.chat import ChatSession
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from app.models.teaching_assignments import TeachingAssignment
 
 
-class AcademicYear(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class AcademicYear(IntegerPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "academic_years"
 
     name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True, index=True)

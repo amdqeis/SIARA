@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 
 from app.api.routes.deps import get_mvp_service
@@ -44,7 +42,7 @@ async def create_chat_session(
 
 @router.get("/student/chat-sessions/{id}", response_model=SuccessResponse)
 async def get_chat_session(
-    id: UUID,
+    id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
@@ -53,7 +51,7 @@ async def get_chat_session(
 
 @router.post("/student/chat-sessions/{id}/messages", response_model=SuccessResponse)
 async def create_chat_message(
-    id: UUID,
+    id: int,
     message: str | None = Form(default=None),
     file: UploadFile | None = File(default=None),
     current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from pydantic import BaseModel, EmailStr
 
 from app.core.constants import UserRole
@@ -23,7 +21,7 @@ class UserUpdate(BaseModel):
 
 
 class UserRead(BaseModel):
-    id: UUID
+    id: int
     name: str
     email: EmailStr
     role: UserRole

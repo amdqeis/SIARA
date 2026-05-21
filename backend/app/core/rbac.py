@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from uuid import UUID
 
 from fastapi import Depends
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import ExpiredSignatureError, InvalidTokenError
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
@@ -16,21 +15,34 @@ from app.core.security import decode_access_token
 from app.db.session import get_session
 from app.models.users import User
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    bearerFormat="JWT",
+    description="Masukkan access token JWT hasil login.",
+)
 
 
 class CurrentUser(BaseModel):
-    id: UUID
+    id: int
     name: str
     email: EmailStr
     role: UserRole
     is_active: bool = True
 
 
+def _extract_bearer_token(
+    credentials: HTTPAuthorizationCredentials | None,
+) -> str | None:
+    if not credentials:
+        return None
+    return credentials.credentials
+
+
 async def get_current_user(
-    token: str | None = Depends(oauth2_scheme),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     session: AsyncSession = Depends(get_session),
 ) -> CurrentUser:
+    token = _extract_bearer_token(credentials)
     if not token:
         raise UnauthorizedError("Token autentikasi wajib dikirim.")
 
@@ -46,7 +58,7 @@ async def get_current_user(
         raise UnauthorizedError("Token autentikasi tidak valid.")
 
     try:
-        user_id = UUID(str(subject))
+        user_id = int(str(subject))
     except ValueError as exc:
         raise UnauthorizedError("Token autentikasi tidak valid.") from exc
 
@@ -64,12 +76,12 @@ async def get_current_user(
 
 
 async def get_optional_current_user(
-    token: str | None = Depends(oauth2_scheme),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     session: AsyncSession = Depends(get_session),
 ) -> CurrentUser | None:
-    if not token:
+    if not _extract_bearer_token(credentials):
         return None
-    return await get_current_user(token, session)
+    return await get_current_user(credentials, session)
 
 
 def require_roles(*allowed_roles: UserRole) -> Callable[[CurrentUser], CurrentUser]:

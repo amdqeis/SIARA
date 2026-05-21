@@ -1,20 +1,17 @@
 from __future__ import annotations
 
-import uuid
-
-from sqlalchemy import ForeignKey, String, Text
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import CreatedAtMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import CreatedAtMixin, IntegerPrimaryKeyMixin
 
 
-class ModerationViolation(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+class ModerationViolation(IntegerPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "moderation_violations"
 
-    user_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True),
+    user_id: Mapped[int | None] = mapped_column(
+        Integer,
         ForeignKey("users.id"),
         index=True,
     )

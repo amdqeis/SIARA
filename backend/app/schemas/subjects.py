@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from pydantic import BaseModel
 
 
@@ -16,5 +14,5 @@ class SubjectUpdate(BaseModel):
 
 
 class ClassSubjectCreate(BaseModel):
-    class_id: UUID
-    subject_id: UUID
+    class_id: int
+    subject_id: int

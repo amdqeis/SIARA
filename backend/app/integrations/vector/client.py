@@ -4,7 +4,6 @@ import asyncio
 import hashlib
 import logging
 from typing import Protocol
-from uuid import UUID
 
 from app.core.config import get_settings
 from app.core.exceptions import BadRequestError, UpstreamServiceError, UpstreamTimeoutError
@@ -13,30 +12,30 @@ logger = logging.getLogger(__name__)
 
 
 class VectorSearchClient(Protocol):
-    async def index_chunk(self, chunk_id: UUID, content: str) -> str:
+    async def index_chunk(self, chunk_id: int, content: str) -> str:
         """Index a module chunk and return provider-specific embedding id."""
 
     async def search(
         self,
         query: str,
-        class_id: UUID,
-        subject_id: UUID,
+        class_id: int,
+        subject_id: int,
         limit: int = 5,
-    ) -> list[UUID]:
+    ) -> list[int]:
         """Return relevant module chunk ids for a class and subject."""
 
 
 class StubVectorSearchClient:
-    async def index_chunk(self, chunk_id: UUID, content: str) -> str:
+    async def index_chunk(self, chunk_id: int, content: str) -> str:
         raise NotImplementedError("Vector provider belum diimplementasikan.")
 
     async def search(
         self,
         query: str,
-        class_id: UUID,
-        subject_id: UUID,
+        class_id: int,
+        subject_id: int,
         limit: int = 5,
-    ) -> list[UUID]:
+    ) -> list[int]:
         raise NotImplementedError("Vector provider belum diimplementasikan.")
 
 
@@ -61,17 +60,17 @@ class GeminiEmbeddingClient:
             logger.warning("Gemini embed_content failed: %s", exc.__class__.__name__)
             raise UpstreamServiceError("Vector service sedang tidak tersedia.") from exc
 
-    async def index_chunk(self, chunk_id: UUID, content: str) -> str:
+    async def index_chunk(self, chunk_id: int, content: str) -> str:
         digest = hashlib.sha256(f"{chunk_id}:{content}".encode()).hexdigest()[:32]
         return f"gemini:{digest}"
 
     async def search(
         self,
         query: str,
-        class_id: UUID,
-        subject_id: UUID,
+        class_id: int,
+        subject_id: int,
         limit: int = 5,
-    ) -> list[UUID]:
+    ) -> list[int]:
         raise NotImplementedError("Search vector membutuhkan repository database.")
 
     @staticmethod

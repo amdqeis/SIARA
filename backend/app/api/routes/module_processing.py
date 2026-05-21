@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import APIRouter, Depends
 
 from app.api.routes.deps import get_mvp_service
@@ -16,7 +14,7 @@ router = APIRouter(dependencies=[Depends(require_roles(UserRole.ADMIN))])
 
 @router.post("/admin/modules/{id}/process", response_model=SuccessResponse)
 async def process_module(
-    id: UUID,
+    id: int,
     payload: ModuleProcessRequest,
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
@@ -25,6 +23,6 @@ async def process_module(
 
 @router.get("/admin/modules/{id}/chunks", response_model=SuccessResponse)
 async def list_module_chunks(
-    id: UUID, service: MvpService = Depends(get_mvp_service)
+    id: int, service: MvpService = Depends(get_mvp_service)
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.list_module_chunks(id))

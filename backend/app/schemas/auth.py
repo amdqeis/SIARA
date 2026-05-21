@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from pydantic import BaseModel, EmailStr
 
 from app.core.constants import UserRole
@@ -18,7 +16,7 @@ class TokenResponse(BaseModel):
 
 
 class AuthenticatedUser(BaseModel):
-    id: UUID
+    id: int
     name: str
     email: EmailStr
     role: UserRole

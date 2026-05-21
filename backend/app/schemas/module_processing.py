@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from pydantic import BaseModel
 
 
@@ -10,8 +8,8 @@ class ModuleProcessRequest(BaseModel):
 
 
 class ModuleChunkRead(BaseModel):
-    id: UUID
-    module_id: UUID
+    id: int
+    module_id: int
     content: str
     page_number: int | None = None
     embedding_id: str | None = None

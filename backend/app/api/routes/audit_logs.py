@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import date
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
@@ -18,7 +17,7 @@ router = APIRouter(dependencies=[Depends(require_roles(UserRole.ADMIN))])
 async def list_audit_logs(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    user_id: UUID | None = Query(default=None),
+    user_id: int | None = Query(default=None),
     action: str | None = Query(default=None),
     target_type: str | None = Query(default=None),
     start_date: date | None = Query(default=None),

@@ -4,10 +4,11 @@ from io import BytesIO
 from pathlib import Path
 
 from app.core.exceptions import BadRequestError, NotFoundError
+from app.integrations.storage.client import LocalStorageClient
 
 
-def extract_text_from_path(file_url: str) -> str:
-    path = Path(file_url)
+def extract_text_from_path(file_path: str) -> str:
+    path = LocalStorageClient.resolve_module_path(file_path)
     if not path.exists() or not path.is_file():
         raise NotFoundError("File tidak ditemukan di storage.")
     return extract_text_from_bytes(path.name, path.read_bytes())

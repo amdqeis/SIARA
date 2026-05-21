@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-import uuid
 from typing import TYPE_CHECKING
 
 from sqlalchemy import ForeignKey, Integer, String
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.academic_years import AcademicYear
@@ -21,17 +19,17 @@ if TYPE_CHECKING:
     from app.models.teaching_assignments import TeachingAssignment
 
 
-class SchoolClass(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class SchoolClass(IntegerPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "classes"
 
     name: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     grade_level: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    homeroom_teacher_id: Mapped[uuid.UUID | None] = mapped_column(
-        PGUUID(as_uuid=True),
+    homeroom_teacher_id: Mapped[int | None] = mapped_column(
+        Integer,
         ForeignKey("teachers.id"),
     )
-    academic_year_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    academic_year_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("academic_years.id"),
         nullable=False,
         index=True,

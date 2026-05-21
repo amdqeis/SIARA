@@ -77,6 +77,11 @@ def test_seed_blueprint_relations_and_constraints_are_coherent() -> None:
         assert row["teacher_id"] in teacher_ids
         assert row["class_id"] in class_ids
         assert row["subject_id"] in subject_ids
+        assert row["file_path"].startswith("modules/")
+        assert row["original_filename"].endswith(".pdf")
+        assert row["stored_filename"].endswith(".pdf")
+        assert row["file_size"] > 0
+        assert row["mime_type"] == "application/pdf"
         assert row["status"] in {ModuleStatus.PUBLISHED, ModuleStatus.ARCHIVED}
         assert (row["teacher_id"], row["class_id"], row["subject_id"]) in {
             (assignment["teacher_id"], assignment["class_id"], assignment["subject_id"])

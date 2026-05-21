@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import date
-from uuid import UUID
 
 from pydantic import BaseModel, EmailStr
 
@@ -11,7 +10,7 @@ class StudentCreate(BaseModel):
     email: EmailStr
     password: str
     nis: str
-    class_id: UUID
+    class_id: int
     gender: str | None = None
     date_of_birth: date | None = None
     phone: str | None = None
@@ -23,7 +22,7 @@ class StudentUpdate(BaseModel):
     email: EmailStr | None = None
     password: str | None = None
     nis: str | None = None
-    class_id: UUID | None = None
+    class_id: int | None = None
     gender: str | None = None
     date_of_birth: date | None = None
     phone: str | None = None
@@ -36,7 +35,7 @@ class StudentImportRequest(BaseModel):
 
 
 class StudentRead(BaseModel):
-    id: UUID
-    user_id: UUID
+    id: int
+    user_id: int
     nis: str
-    class_id: UUID
+    class_id: int

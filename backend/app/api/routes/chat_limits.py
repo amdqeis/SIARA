@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import APIRouter, Depends
 
 from app.api.routes.deps import get_mvp_service
@@ -50,7 +48,7 @@ async def create_chat_limit(
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
 async def update_chat_limit(
-    id: UUID,
+    id: int,
     payload: ChatLimitUpdate,
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:

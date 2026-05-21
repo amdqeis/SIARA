@@ -2,6 +2,8 @@
 
 Backend ini adalah service FastAPI untuk aplikasi chatbot sekolah berbasis AI, mengikuti kebutuhan produk di [`../src/SRS.md`](../src/SRS.md). Implementasi saat ini sudah mencakup auth/RBAC, CRUD data sekolah utama, import siswa CSV, upload modul multipart yang langsung published dan auto-processed, chat/history/export, moderation logging, audit log, dan dashboard ringkas per role.
 
+Per 21 Mei 2026, schema dev sudah direfaktor untuk memakai integer auto-increment sebagai ID utama lintas model. Penyimpanan file modul juga memakai local storage server, sedangkan database hanya menyimpan metadata file dan relasinya.
+
 ## Quick Start
 
 ```bash
@@ -44,6 +46,10 @@ Variable yang paling penting untuk backend saat deployment:
 - `DATABASE_URL`: koneksi PostgreSQL utama. Backend menerima URL `postgresql://...` atau `postgresql+asyncpg://...` lalu menormalkannya ke driver async saat runtime.
 - `JWT_SECRET_KEY`: wajib diganti dengan secret production yang kuat.
 - `CORS_ORIGINS`: daftar origin frontend dipisahkan koma.
+- `STORAGE_DIR`: root folder penyimpanan file backend.
+- `MODULE_STORAGE_DIR`: folder penyimpanan PDF modul. Harus berada di dalam `STORAGE_DIR`.
+- `PUBLIC_FILE_BASE_URL`: prefix URL publik/static untuk preview file modul.
+- `MAX_MODULE_FILE_SIZE_MB`: batas ukuran upload PDF modul.
 - `GEMINI_API_KEY`: wajib jika flow embedding/chat AI ingin aktif.
 - `VECTOR_PROVIDER`: saat ini default `pgvector`.
 
@@ -52,6 +58,40 @@ Contoh format koneksi database:
 ```env
 DATABASE_URL=postgresql+asyncpg://app_user:app_password@db-host:5432/learning_arrafi
 ```
+
+Contoh konfigurasi storage lokal:
+
+```env
+STORAGE_DIR=storage
+MODULE_STORAGE_DIR=storage/modules
+PUBLIC_FILE_BASE_URL=/static/modules
+MAX_MODULE_FILE_SIZE_MB=20
+```
+
+## Arsitektur ID dan Storage Modul
+
+### ID database
+
+- Semua tabel domain sekarang memakai integer auto-increment sebagai primary key.
+- Semua foreign key terkait juga sudah memakai integer.
+- Karena perubahan ini bersifat dev reset, jalankan ulang migration dari schema kosong bila sebelumnya masih memakai UUID.
+
+### Storage PDF modul
+
+PDF modul tidak disimpan sebagai BLOB/BYTEA di PostgreSQL. File asli disimpan di disk server:
+
+- development default: [`backend/storage/modules`](./storage/modules)
+- production example: `/var/www/app/learningarrafi/storage/modules`
+
+Database tabel `modules` menyimpan metadata berikut:
+
+- `file_path`
+- `original_filename`
+- `stored_filename`
+- `file_size`
+- `mime_type`
+
+`file_path` selalu disimpan relatif terhadap `STORAGE_DIR`, misalnya `modules/modul-ipa-abc123.pdf`. Path absolut server tidak disimpan ke database.
 
 ## Database dan Migration
 
@@ -74,6 +114,7 @@ Catatan:
 - script ini melakukan hard reset schema ORM aplikasi dengan `drop_all/create_all` sebelum mengisi ulang data demo
 - gunakan hanya untuk environment dev/demo, bukan production
 - akun demo memakai email yang didefinisikan di `app/scripts/seed_data.py`
+- seed modul juga membuat file PDF demo minimal di folder storage agar endpoint download/static langsung bisa diuji
 
 ## Deployment PostgreSQL + Vector
 
@@ -188,6 +229,32 @@ SELECT * FROM pg_extension WHERE extname = 'vector';
 
 Jika `pg_available_extensions` tidak mengembalikan `vector`, masalahnya ada di level server/database image, bukan di kode backend.
 
+#### Migration gagal dengan error enum seperti `invalid input value for enum module_status: "published"`
+
+Penyebabnya biasanya schema atau enum PostgreSQL lokal pernah terbuat dengan label enum uppercase seperti `PUBLISHED`, sementara backend memakai lowercase value seperti `published`.
+
+Recovery yang direkomendasikan untuk dev:
+
+1. drop schema atau reset database lokal
+2. jalankan ulang migration:
+
+```bash
+uv run alembic upgrade head
+```
+
+3. jika butuh data demo, jalankan ulang:
+
+```bash
+uv run python -m app.scripts.seed_demo
+```
+
+Setelah perbaikan ini, enum database yang diharapkan adalah lowercase:
+
+- `module_status`: `draft`, `pending_review`, `published`, `archived`, `rejected`
+- `user_role`: `admin`, `teacher`, `student`
+- `message_sender_type`: `student`, `ai`, `system`
+- `export_type`: `chat_history_pdf`
+
 #### Migration sukses tapi search vector belum terasa bekerja
 
 Ini expected untuk kondisi kode saat ini. Extension `vector` baru dipersiapkan, tetapi:
@@ -224,6 +291,119 @@ Urutan cek tercepat saat deployment PostgreSQL + vector bermasalah:
 3. Jalankan `uv run alembic upgrade head`.
 4. Cek `/health` dan `/api/health`.
 5. Ingat bahwa pgvector native search belum fully implemented; jangan samakan readiness extension dengan readiness fitur semantic search.
+
+## Modul PDF API
+
+Flow aktif untuk modul pembelajaran tetap berpusat di teacher workflow, dengan admin punya akses review dan processing.
+
+Endpoint yang tersedia:
+
+- `POST /api/teacher/modules`
+  Upload PDF modul via `multipart/form-data`, simpan file ke storage, simpan metadata ke DB, ekstrak teks, buat chunk, lalu proses embedding bila tersedia.
+- `GET /api/teacher/modules`
+  Daftar modul milik guru.
+- `GET /api/teacher/modules/{id}`
+  Detail metadata modul milik guru, termasuk `file_url`, `file_size`, `mime_type`, `original_filename`, dan `stored_filename`.
+- `PUT /api/teacher/modules/{id}`
+  Update metadata modul, dan opsional ganti file PDF. File lama baru dihapus setelah file baru tersimpan dan commit database sukses.
+- `DELETE /api/teacher/modules/{id}`
+  Hapus metadata modul dan file fisik secara aman.
+- `GET /api/admin/modules`
+  Daftar modul untuk admin.
+- `GET /api/admin/modules/{id}`
+  Detail metadata modul untuk admin.
+- `POST /api/admin/modules/{id}/process`
+  Reproses chunk/embedding modul.
+- `PATCH /api/admin/modules/{id}/archive`
+  Arsipkan modul.
+- `GET /api/files/modules/{id}/download`
+  Download file PDF modul yang sudah lolos otorisasi.
+
+Preview/view file tersedia dari field `file_url`, contohnya `/static/modules/modul-ipa-abc123.pdf`. Jalur ini dimount oleh FastAPI dari `MODULE_STORAGE_DIR`.
+
+## Upload Validation
+
+Aturan upload modul:
+
+- hanya menerima file dengan extension `.pdf`
+- hanya menerima MIME type `application/pdf`
+- ukuran file dibatasi oleh `MAX_MODULE_FILE_SIZE_MB`
+- nama file yang disimpan dibuat aman dan unik
+- folder storage dibuat otomatis bila belum ada
+- file path di DB disimpan relatif agar tidak mengekspos lokasi absolut server
+
+Saat file modul baru diupload:
+
+1. backend memvalidasi file
+2. backend menyimpan file ke `MODULE_STORAGE_DIR`
+3. backend menyimpan metadata ke tabel `modules`
+4. backend mengekstrak teks PDF sekali saat upload
+5. backend memecah teks menjadi chunk
+6. backend mencoba menyimpan embedding per chunk
+
+Saat siswa bertanya, backend memakai chunk yang sudah diproses dan tidak mengirim seluruh PDF ke AI tiap request.
+
+## Static Files, CORS, dan Nginx
+
+- FastAPI memount `PUBLIC_FILE_BASE_URL` ke direktori `MODULE_STORAGE_DIR`.
+- `CORS_ORIGINS` harus memuat origin frontend yang akan membuka URL file atau memanggil API download.
+- Jika production memakai Nginx, folder `MODULE_STORAGE_DIR` bisa di-serve langsung dari Nginx untuk performa yang lebih baik. Backend tetap bisa berjalan tanpa konfigurasi Nginx tambahan.
+- Jika ingin akses file lebih ketat, frontend sebaiknya memakai endpoint terproteksi `/api/files/modules/{id}/download` dibanding mengandalkan URL static langsung.
+
+Contoh arah Nginx:
+
+```nginx
+location /static/modules/ {
+    alias /var/www/app/learningarrafi/storage/modules/;
+}
+```
+
+## Cara Test Upload PDF
+
+Jalankan backend dari folder `backend`, lalu uji dengan `curl`:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/teacher/modules \
+  -H "Authorization: Bearer <teacher_token>" \
+  -F 'payload={"title":"Modul Matematika Bab 1","description":"Bilangan bulat","class_id":1,"subject_id":1}' \
+  -F "file=@/path/ke/modul.pdf;type=application/pdf"
+```
+
+Contoh update metadata + file:
+
+```bash
+curl -X PUT http://127.0.0.1:8000/api/teacher/modules/1 \
+  -H "Authorization: Bearer <teacher_token>" \
+  -F 'payload={"title":"Modul Matematika Bab 1 Revisi","description":"Versi revisi"}' \
+  -F "file=@/path/ke/modul-revisi.pdf;type=application/pdf"
+```
+
+Contoh download:
+
+```bash
+curl -L -H "Authorization: Bearer <admin_or_teacher_token>" \
+  http://127.0.0.1:8000/api/files/modules/1/download \
+  -o modul-1.pdf
+```
+
+Untuk Postman:
+
+1. pilih method `POST` ke `/api/teacher/modules`
+2. buka tab `Body`
+3. pilih `form-data`
+4. isi field `payload` sebagai text berisi JSON payload
+5. isi field `file` sebagai file dan pilih PDF
+6. kirim dengan header `Authorization: Bearer <token>`
+
+## Recovery Setelah Refactor ID
+
+Karena PK/FK UUID sudah diganti menjadi integer, recovery dev yang direkomendasikan adalah:
+
+1. drop schema atau reset database lokal
+2. jalankan `uv run alembic upgrade head`
+3. jalankan `uv run python -m app.scripts.seed_demo`
+
+Jangan pakai alur ini untuk production yang perlu migrasi data lama tanpa reset.
 
 ## Peta Dokumentasi
 

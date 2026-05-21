@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import date
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
@@ -22,10 +21,10 @@ router = APIRouter()
 async def list_admin_chat_history(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    student_id: UUID | None = Query(default=None),
-    class_id: UUID | None = Query(default=None),
-    subject_id: UUID | None = Query(default=None),
-    teacher_id: UUID | None = Query(default=None),
+    student_id: int | None = Query(default=None),
+    class_id: int | None = Query(default=None),
+    subject_id: int | None = Query(default=None),
+    teacher_id: int | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     search: str | None = Query(default=None),
@@ -57,9 +56,9 @@ async def list_admin_chat_history(
 async def list_teacher_chat_history(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    class_id: UUID | None = Query(default=None),
-    subject_id: UUID | None = Query(default=None),
-    student_id: UUID | None = Query(default=None),
+    class_id: int | None = Query(default=None),
+    subject_id: int | None = Query(default=None),
+    student_id: int | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     search: str | None = Query(default=None),
@@ -92,7 +91,7 @@ async def list_teacher_chat_history(
 async def list_student_chat_history(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    subject_id: UUID | None = Query(default=None),
+    subject_id: int | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     search: str | None = Query(default=None),

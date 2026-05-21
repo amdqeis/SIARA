@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
@@ -19,8 +18,8 @@ router = APIRouter()
 async def list_teacher_modules(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    class_id: UUID | None = Query(default=None),
-    subject_id: UUID | None = Query(default=None),
+    class_id: int | None = Query(default=None),
+    subject_id: int | None = Query(default=None),
     status: ModuleStatus | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="desc"),
@@ -62,7 +61,7 @@ async def create_teacher_module(
 
 @router.get("/teacher/modules/{id}", response_model=SuccessResponse)
 async def get_teacher_module(
-    id: UUID,
+    id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
@@ -71,19 +70,28 @@ async def get_teacher_module(
 
 @router.put("/teacher/modules/{id}", response_model=SuccessResponse)
 async def update_teacher_module(
-    id: UUID,
-    payload: ModuleUpdate,
+    id: int,
+    payload: str = Form(...),
+    file: UploadFile | None = File(default=None),
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
+    data = ModuleUpdate.model_validate(json.loads(payload))
     return SuccessResponse(
-        data=await service.update_teacher_module(current_user, id, payload.model_dump())
+        data=await service.update_teacher_module(
+            current_user,
+            id,
+            data.model_dump(),
+            filename=file.filename if file is not None else None,
+            content=await file.read() if file is not None else None,
+            content_type=(file.content_type or "application/octet-stream") if file is not None else None,
+        )
     )
 
 
 @router.delete("/teacher/modules/{id}", response_model=SuccessResponse)
 async def delete_teacher_module(
-    id: UUID,
+    id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
@@ -99,13 +107,22 @@ async def list_admin_modules(service: MvpService = Depends(get_mvp_service)) -> 
     return SuccessResponse(data=await service.list_admin_modules())
 
 
+@router.get(
+    "/admin/modules/{id}",
+    response_model=SuccessResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+async def get_admin_module(id: int, service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+    return SuccessResponse(data=await service.get_admin_module(id))
+
+
 @router.patch(
     "/admin/modules/{id}/archive",
     response_model=SuccessResponse,
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
 async def archive_module(
-    id: UUID,
+    id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:

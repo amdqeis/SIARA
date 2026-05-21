@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from app.db import import_models as _import_models  # noqa: F401
 from app.db.base import Base
+from app.models.chat import ChatMessage
+from app.models.exports import ExportLog
+from app.models.modules import LearningModule
+from app.models.users import User
 
 
 def test_model_columns_match_srs_table_contracts() -> None:
@@ -101,8 +105,11 @@ def test_model_columns_match_srs_table_contracts() -> None:
             "class_id",
             "title",
             "description",
-            "file_url",
-            "file_type",
+            "file_path",
+            "original_filename",
+            "stored_filename",
+            "file_size",
+            "mime_type",
             "rejection_reason",
             "status",
             "created_at",
@@ -217,3 +224,30 @@ def test_model_indexes_cover_core_lookup_paths() -> None:
     for table_name, index_names in expected_indexes.items():
         actual_index_names = {index.name for index in Base.metadata.tables[table_name].indexes}
         assert index_names.issubset(actual_index_names)
+
+
+def test_sqlalchemy_enums_store_lowercase_values_for_postgresql() -> None:
+    assert list(LearningModule.__table__.c.status.type.enums) == [
+        "draft",
+        "pending_review",
+        "published",
+        "archived",
+        "rejected",
+    ]
+    assert list(User.__table__.c.role.type.enums) == ["admin", "teacher", "student"]
+    assert list(ChatMessage.__table__.c.sender_type.type.enums) == ["student", "ai", "system"]
+    assert list(ExportLog.__table__.c.export_type.type.enums) == ["chat_history_pdf"]
+
+
+def test_module_status_server_default_matches_lowercase_enum_label() -> None:
+    server_default = LearningModule.__table__.c.status.server_default
+
+    assert server_default is not None
+    assert str(server_default.arg) == "published"
+
+
+def test_primary_and_module_foreign_keys_use_integer_ids() -> None:
+    assert LearningModule.__table__.c.id.type.python_type is int
+    assert LearningModule.__table__.c.teacher_id.type.python_type is int
+    assert LearningModule.__table__.c.subject_id.type.python_type is int
+    assert LearningModule.__table__.c.class_id.type.python_type is int

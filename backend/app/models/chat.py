@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Enum, ForeignKey, Integer, String, Text
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.constants import MessageSenderType
 from app.db.base import Base
-from app.db.mixins import CreatedAtMixin, TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.enums import values_enum
+from app.db.mixins import CreatedAtMixin, IntegerPrimaryKeyMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.academic_years import AcademicYear
@@ -18,29 +17,29 @@ if TYPE_CHECKING:
     from app.models.subjects import Subject
 
 
-class ChatSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class ChatSession(IntegerPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "chat_sessions"
 
-    student_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    student_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("students.id"),
         nullable=False,
         index=True,
     )
-    class_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    class_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("classes.id"),
         nullable=False,
         index=True,
     )
-    subject_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    subject_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("subjects.id"),
         nullable=False,
         index=True,
     )
-    academic_year_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    academic_year_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("academic_years.id"),
         nullable=False,
         index=True,
@@ -63,17 +62,17 @@ class ChatSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
-class ChatMessage(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+class ChatMessage(IntegerPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "chat_messages"
 
-    chat_session_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    chat_session_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("chat_sessions.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
     sender_type: Mapped[MessageSenderType] = mapped_column(
-        Enum(MessageSenderType, name="message_sender_type"),
+        values_enum(MessageSenderType, name="message_sender_type"),
         nullable=False,
     )
     message: Mapped[str] = mapped_column(Text, nullable=False)

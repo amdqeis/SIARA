@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
 from app.api.routes.deps import get_mvp_service
@@ -20,7 +18,7 @@ async def list_students(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     search: str | None = Query(default=None),
-    class_id: UUID | None = Query(default=None),
+    class_id: int | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="asc"),
     service: MvpService = Depends(get_mvp_service),
@@ -65,13 +63,13 @@ async def import_students(
 
 
 @router.get("/{id}", response_model=SuccessResponse)
-async def get_student(id: UUID, service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+async def get_student(id: int, service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
     return SuccessResponse(data=await service.get_student_detail(id))
 
 
 @router.put("/{id}", response_model=SuccessResponse)
 async def update_student(
-    id: UUID,
+    id: int,
     payload: StudentUpdate,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
@@ -83,7 +81,7 @@ async def update_student(
 
 @router.delete("/{id}", response_model=SuccessResponse)
 async def delete_student(
-    id: UUID,
+    id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:

@@ -6,7 +6,6 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import UUID
 
 from sqlalchemy import and_, asc, delete, desc, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -97,7 +96,7 @@ class MvpService:
         rows = (await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))).all()
         return {"items": [row_to_dict(row) for row in rows], "total": total, "page": page, "page_size": page_size}
 
-    async def get_row(self, model: type, row_id: UUID) -> dict[str, Any]:
+    async def get_row(self, model: type, row_id: int) -> dict[str, Any]:
         row = await self.session.get(model, row_id)
         if row is None:
             raise NotFoundError("Data tidak ditemukan.")
@@ -110,7 +109,7 @@ class MvpService:
         await self.session.refresh(row)
         return row_to_dict(row)
 
-    async def update_row(self, model: type, row_id: UUID, values: dict[str, Any]) -> dict[str, Any]:
+    async def update_row(self, model: type, row_id: int, values: dict[str, Any]) -> dict[str, Any]:
         row = await self.session.get(model, row_id)
         if row is None:
             raise NotFoundError("Data tidak ditemukan.")
@@ -121,7 +120,7 @@ class MvpService:
         await self.session.refresh(row)
         return row_to_dict(row)
 
-    async def delete_row(self, model: type, row_id: UUID) -> dict[str, Any]:
+    async def delete_row(self, model: type, row_id: int) -> dict[str, Any]:
         row = await self.session.get(model, row_id)
         if row is None:
             raise NotFoundError("Data tidak ditemukan.")
@@ -146,7 +145,7 @@ class MvpService:
 
     async def update_user(
         self,
-        row_id: UUID,
+        row_id: int,
         values: dict[str, Any],
         actor: CurrentUser | None = None,
     ) -> dict[str, Any]:
@@ -166,7 +165,7 @@ class MvpService:
         )
         return data
 
-    async def delete_user(self, row_id: UUID, actor: CurrentUser | None = None) -> dict[str, Any]:
+    async def delete_user(self, row_id: int, actor: CurrentUser | None = None) -> dict[str, Any]:
         data = await self.delete_row(User, row_id)
         await self._write_audit_log(
             user_id=actor.id if actor else None,
@@ -210,7 +209,7 @@ class MvpService:
             "page_size": page_size,
         }
 
-    async def get_teacher_detail(self, teacher_id: UUID) -> dict[str, Any]:
+    async def get_teacher_detail(self, teacher_id: int) -> dict[str, Any]:
         teacher = await self.session.get(
             Teacher,
             teacher_id,
@@ -256,7 +255,7 @@ class MvpService:
 
     async def update_teacher(
         self,
-        teacher_id: UUID,
+        teacher_id: int,
         values: dict[str, Any],
         actor: CurrentUser | None = None,
     ) -> dict[str, Any]:
@@ -285,7 +284,7 @@ class MvpService:
         )
         return self._serialize_teacher(teacher)
 
-    async def delete_teacher(self, teacher_id: UUID, actor: CurrentUser | None = None) -> dict[str, Any]:
+    async def delete_teacher(self, teacher_id: int, actor: CurrentUser | None = None) -> dict[str, Any]:
         data = await self.delete_row(Teacher, teacher_id)
         await self._write_audit_log(
             user_id=actor.id if actor else None,
@@ -301,7 +300,7 @@ class MvpService:
         page: int = 1,
         page_size: int = 20,
         search: str | None = None,
-        class_id: UUID | None = None,
+        class_id: int | None = None,
         sort_by: str | None = None,
         sort_direction: str = "asc",
     ) -> dict[str, Any]:
@@ -337,7 +336,7 @@ class MvpService:
             "page_size": page_size,
         }
 
-    async def get_student_detail(self, student_id: UUID) -> dict[str, Any]:
+    async def get_student_detail(self, student_id: int) -> dict[str, Any]:
         student = await self.session.get(
             Student,
             student_id,
@@ -387,7 +386,7 @@ class MvpService:
 
     async def update_student(
         self,
-        student_id: UUID,
+        student_id: int,
         values: dict[str, Any],
         actor: CurrentUser | None = None,
     ) -> dict[str, Any]:
@@ -418,7 +417,7 @@ class MvpService:
         )
         return self._serialize_student(student)
 
-    async def delete_student(self, student_id: UUID, actor: CurrentUser | None = None) -> dict[str, Any]:
+    async def delete_student(self, student_id: int, actor: CurrentUser | None = None) -> dict[str, Any]:
         data = await self.delete_row(Student, student_id)
         await self._write_audit_log(
             user_id=actor.id if actor else None,
@@ -463,9 +462,9 @@ class MvpService:
                 errors.append({"row": index, "message": "Kolom wajib tidak boleh kosong."})
                 continue
             try:
-                class_id = UUID(row_data["class_id"])
+                class_id = int(row_data["class_id"])
             except ValueError:
-                errors.append({"row": index, "message": "class_id harus UUID valid."})
+                errors.append({"row": index, "message": "class_id harus integer valid."})
                 continue
             school_class = await self.session.get(SchoolClass, class_id)
             if school_class is None:
@@ -519,7 +518,7 @@ class MvpService:
 
     async def activate_academic_year(
         self,
-        year_id: UUID,
+        year_id: int,
         actor: CurrentUser | None = None,
     ) -> dict[str, Any]:
         year = await self.session.get(AcademicYear, year_id)
@@ -587,7 +586,7 @@ class MvpService:
 
     async def update_teaching_assignment(
         self,
-        assignment_id: UUID,
+        assignment_id: int,
         values: dict[str, Any],
         actor: CurrentUser | None = None,
     ) -> dict[str, Any]:
@@ -616,7 +615,7 @@ class MvpService:
 
     async def delete_teaching_assignment(
         self,
-        assignment_id: UUID,
+        assignment_id: int,
         actor: CurrentUser | None = None,
     ) -> dict[str, Any]:
         data = await self.delete_row(TeachingAssignment, assignment_id)
@@ -634,8 +633,8 @@ class MvpService:
         *,
         page: int = 1,
         page_size: int = 20,
-        class_id: UUID | None = None,
-        subject_id: UUID | None = None,
+        class_id: int | None = None,
+        subject_id: int | None = None,
         status: ModuleStatus | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
@@ -661,8 +660,8 @@ class MvpService:
         *,
         page: int = 1,
         page_size: int = 20,
-        class_id: UUID | None = None,
-        subject_id: UUID | None = None,
+        class_id: int | None = None,
+        subject_id: int | None = None,
         status: ModuleStatus | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
@@ -692,7 +691,7 @@ class MvpService:
     ) -> dict[str, Any]:
         teacher = await self._teacher_for_user(current_user.id)
         await self._validate_teaching_assignment_scope(teacher.id, values["class_id"], values["subject_id"])
-        saved_path = await self.storage.save(filename, content, content_type)
+        stored_file = await self.storage.save_module(filename, content, content_type)
         try:
             module = LearningModule(
                 teacher_id=teacher.id,
@@ -700,8 +699,11 @@ class MvpService:
                 subject_id=values["subject_id"],
                 title=values["title"],
                 description=values.get("description"),
-                file_url=saved_path,
-                file_type=Path(filename).suffix.lower().lstrip(".") or content_type,
+                file_path=stored_file.file_path,
+                original_filename=stored_file.original_filename,
+                stored_filename=stored_file.stored_filename,
+                file_size=stored_file.file_size,
+                mime_type=stored_file.mime_type,
                 status=ModuleStatus.PUBLISHED,
                 rejection_reason=None,
             )
@@ -712,7 +714,7 @@ class MvpService:
             await self.session.refresh(module)
         except Exception:
             await self.session.rollback()
-            await self.storage.delete(saved_path)
+            await self.storage.delete_module(stored_file.file_path)
             raise
         await self._write_audit_log(
             user_id=current_user.id,
@@ -723,22 +725,54 @@ class MvpService:
         )
         return self._serialize_module(module)
 
-    async def get_teacher_module(self, current_user: CurrentUser, module_id: UUID) -> dict[str, Any]:
+    async def get_teacher_module(self, current_user: CurrentUser, module_id: int) -> dict[str, Any]:
         module = await self._get_owned_module(current_user, module_id)
+        return self._serialize_module(module)
+
+    async def get_admin_module(self, module_id: int) -> dict[str, Any]:
+        module = await self._require_module(module_id)
         return self._serialize_module(module)
 
     async def update_teacher_module(
         self,
         current_user: CurrentUser,
-        module_id: UUID,
+        module_id: int,
         values: dict[str, Any],
+        *,
+        filename: str | None = None,
+        content: bytes | None = None,
+        content_type: str | None = None,
     ) -> dict[str, Any]:
         module = await self._get_owned_module(current_user, module_id)
+        old_file_path = module.file_path
+        extracted_text: str | None = None
         for field in ("title", "description"):
             if values.get(field) is not None:
                 setattr(module, field, values[field])
-        await self._commit()
-        await self.session.refresh(module)
+        if values.get("status") is not None:
+            module.status = values["status"]
+
+        new_file = None
+        if filename is not None and content is not None and content_type is not None:
+            new_file = await self.storage.save_module(filename, content, content_type)
+            extracted_text = extract_text_from_bytes(filename, content)
+            module.file_path = new_file.file_path
+            module.original_filename = new_file.original_filename
+            module.stored_filename = new_file.stored_filename
+            module.file_size = new_file.file_size
+            module.mime_type = new_file.mime_type
+        try:
+            if new_file is not None and module.status == ModuleStatus.PUBLISHED:
+                await self._process_module_entity(module, force_reindex=True, source_text=extracted_text)
+            await self._commit()
+            await self.session.refresh(module)
+        except Exception:
+            await self.session.rollback()
+            if new_file is not None:
+                await self.storage.delete_module(new_file.file_path)
+            raise
+        if new_file is not None and old_file_path != new_file.file_path:
+            await self.storage.delete_module(old_file_path)
         await self._write_audit_log(
             user_id=current_user.id,
             action="UPDATE_MODULE",
@@ -747,13 +781,13 @@ class MvpService:
         )
         return self._serialize_module(module)
 
-    async def delete_teacher_module(self, current_user: CurrentUser, module_id: UUID) -> dict[str, Any]:
+    async def delete_teacher_module(self, current_user: CurrentUser, module_id: int) -> dict[str, Any]:
         module = await self._get_owned_module(current_user, module_id)
-        file_url = module.file_url
+        file_path = module.file_path
         await self.session.delete(module)
         await self._commit()
-        if file_url:
-            await self.storage.delete(file_url)
+        if file_path:
+            await self.storage.delete_module(file_path)
         await self._write_audit_log(
             user_id=current_user.id,
             action="DELETE_MODULE",
@@ -762,7 +796,7 @@ class MvpService:
         )
         return {"deleted": True, "id": module_id}
 
-    async def archive_module(self, module_id: UUID, actor: CurrentUser) -> dict[str, Any]:
+    async def archive_module(self, module_id: int, actor: CurrentUser) -> dict[str, Any]:
         module = await self._require_module(module_id)
         module.status = ModuleStatus.ARCHIVED
         await self._commit()
@@ -775,13 +809,13 @@ class MvpService:
         )
         return self._serialize_module(module)
 
-    async def process_module(self, module_id: UUID, force_reindex: bool = False) -> dict[str, Any]:
+    async def process_module(self, module_id: int, force_reindex: bool = False) -> dict[str, Any]:
         module = await self._require_module(module_id)
         created = await self._process_module_entity(module, force_reindex=force_reindex)
         await self._commit()
         return {"processed_chunks": len(created), "module_id": module_id}
 
-    async def list_module_chunks(self, module_id: UUID) -> list[dict[str, Any]]:
+    async def list_module_chunks(self, module_id: int) -> list[dict[str, Any]]:
         rows = (
             await self.session.scalars(
                 select(ModuleChunk).where(ModuleChunk.module_id == module_id).order_by(asc(ModuleChunk.page_number))
@@ -828,7 +862,7 @@ class MvpService:
         ).all()
         return [row_to_dict(row) for row in rows]
 
-    async def get_chat_session(self, current_user: CurrentUser, session_id: UUID) -> dict[str, Any]:
+    async def get_chat_session(self, current_user: CurrentUser, session_id: int) -> dict[str, Any]:
         student = await self._student_for_user(current_user.id)
         chat_session = await self.session.get(
             ChatSession,
@@ -844,7 +878,7 @@ class MvpService:
     async def create_chat_message(
         self,
         current_user: CurrentUser,
-        session_id: UUID,
+        session_id: int,
         message: str,
         *,
         attachment: dict[str, Any] | None = None,
@@ -937,10 +971,10 @@ class MvpService:
         *,
         page: int = 1,
         page_size: int = 20,
-        student_id: UUID | None = None,
-        class_id: UUID | None = None,
-        subject_id: UUID | None = None,
-        teacher_id: UUID | None = None,
+        student_id: int | None = None,
+        class_id: int | None = None,
+        subject_id: int | None = None,
+        teacher_id: int | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
         search: str | None = None,
@@ -977,9 +1011,9 @@ class MvpService:
         *,
         page: int = 1,
         page_size: int = 20,
-        class_id: UUID | None = None,
-        subject_id: UUID | None = None,
-        student_id: UUID | None = None,
+        class_id: int | None = None,
+        subject_id: int | None = None,
+        student_id: int | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
         search: str | None = None,
@@ -1013,7 +1047,7 @@ class MvpService:
         *,
         page: int = 1,
         page_size: int = 20,
-        subject_id: UUID | None = None,
+        subject_id: int | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
         search: str | None = None,
@@ -1038,10 +1072,10 @@ class MvpService:
 
     async def preview_migration(
         self,
-        from_class_id: UUID,
-        to_class_id: UUID,
+        from_class_id: int,
+        to_class_id: int,
         mode: MigrationMode,
-        student_ids: list[UUID],
+        student_ids: list[int],
     ) -> list[dict[str, Any]]:
         if from_class_id == to_class_id:
             raise BadRequestError("Kelas asal dan tujuan tidak boleh sama.")
@@ -1138,7 +1172,7 @@ class MvpService:
         *,
         page: int = 1,
         page_size: int = 20,
-        user_id: UUID | None = None,
+        user_id: int | None = None,
         action: str | None = None,
         target_type: str | None = None,
         start_date: date | None = None,
@@ -1192,55 +1226,55 @@ class MvpService:
         rows = (await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))).all()
         return {"items": [row_to_dict(row) for row in rows], "total": total, "page": page, "page_size": page_size}
 
-    async def authorize_module_download(self, current_user: CurrentUser, module_id: UUID) -> str:
+    async def authorize_module_download(self, current_user: CurrentUser, module_id: int) -> str:
         module = await self._require_module(module_id)
         if current_user.role == UserRole.ADMIN:
-            return module.file_url
+            return module.file_path
         if current_user.role == UserRole.TEACHER:
             teacher = await self._teacher_for_user(current_user.id)
             if module.teacher_id != teacher.id:
                 raise ForbiddenError("Guru hanya dapat mengunduh modul miliknya sendiri.")
-            return module.file_url
+            return module.file_path
         raise ForbiddenError("Siswa tidak memiliki akses unduh modul.")
 
-    async def _student_for_user(self, user_id: UUID) -> Student:
+    async def _student_for_user(self, user_id: int) -> Student:
         student = await self.session.scalar(select(Student).where(Student.user_id == user_id))
         if student is None:
             raise ForbiddenError("User bukan siswa aktif.")
         return student
 
-    async def _teacher_for_user(self, user_id: UUID) -> Teacher:
+    async def _teacher_for_user(self, user_id: int) -> Teacher:
         teacher = await self.session.scalar(select(Teacher).where(Teacher.user_id == user_id))
         if teacher is None:
             raise ForbiddenError("User bukan guru aktif.")
         return teacher
 
-    async def _require_class(self, class_id: UUID) -> SchoolClass:
+    async def _require_class(self, class_id: int) -> SchoolClass:
         school_class = await self.session.get(SchoolClass, class_id)
         if school_class is None:
             raise NotFoundError("Kelas tidak ditemukan.")
         return school_class
 
-    async def _require_subject(self, subject_id: UUID) -> Subject:
+    async def _require_subject(self, subject_id: int) -> Subject:
         subject = await self.session.get(Subject, subject_id)
         if subject is None:
             raise NotFoundError("Mata pelajaran tidak ditemukan.")
         return subject
 
-    async def _require_module(self, module_id: UUID) -> LearningModule:
+    async def _require_module(self, module_id: int) -> LearningModule:
         module = await self.session.get(LearningModule, module_id)
         if module is None:
             raise NotFoundError("Modul tidak ditemukan.")
         return module
 
-    async def _get_owned_module(self, current_user: CurrentUser, module_id: UUID) -> LearningModule:
+    async def _get_owned_module(self, current_user: CurrentUser, module_id: int) -> LearningModule:
         teacher = await self._teacher_for_user(current_user.id)
         module = await self._require_module(module_id)
         if module.teacher_id != teacher.id:
             raise ForbiddenError("Guru hanya dapat mengakses modul miliknya sendiri.")
         return module
 
-    async def _ensure_subject_available(self, class_id: UUID, subject_id: UUID) -> None:
+    async def _ensure_subject_available(self, class_id: int, subject_id: int) -> None:
         exists = await self.session.scalar(
             select(ClassSubject.id).where(
                 ClassSubject.class_id == class_id,
@@ -1252,16 +1286,16 @@ class MvpService:
 
     async def _validate_teaching_assignment_scope(
         self,
-        teacher_id: UUID,
-        class_id: UUID,
-        subject_id: UUID,
+        teacher_id: int,
+        class_id: int,
+        subject_id: int,
     ) -> None:
         await self._ensure_subject_available(class_id, subject_id)
         teacher = await self.session.get(Teacher, teacher_id)
         if teacher is None:
             raise NotFoundError("Guru tidak ditemukan.")
 
-    async def _get_or_create_limit(self, student_id: UUID, limit_date: date) -> ChatLimit:
+    async def _get_or_create_limit(self, student_id: int, limit_date: date) -> ChatLimit:
         limit = await self.session.scalar(
             select(ChatLimit).where(ChatLimit.student_id == student_id, ChatLimit.date == limit_date)
         )
@@ -1277,13 +1311,13 @@ class MvpService:
             await self.session.refresh(limit)
         return limit
 
-    async def _consume_chat_limit(self, student_id: UUID) -> None:
+    async def _consume_chat_limit(self, student_id: int) -> None:
         limit = await self._get_or_create_limit(student_id, date.today())
         if limit.used_count >= limit.limit_count:
             raise RateLimitError("Limit chat harian sudah habis.")
         limit.used_count += 1
 
-    async def _retrieve_context(self, class_id: UUID, subject_id: UUID, query: str) -> list[str]:
+    async def _retrieve_context(self, class_id: int, subject_id: int, query: str) -> list[str]:
         terms = [term for term in query.lower().split() if len(term) > 3][:5]
         filters = [
             LearningModule.class_id == class_id,
@@ -1348,7 +1382,7 @@ class MvpService:
             description=reason,
         )
 
-    async def _teacher_scope_conditions(self, teacher_id: UUID) -> list[Any]:
+    async def _teacher_scope_conditions(self, teacher_id: int) -> list[Any]:
         assignments = (
             await self.session.scalars(
                 select(TeachingAssignment).where(TeachingAssignment.teacher_id == teacher_id)
@@ -1374,9 +1408,9 @@ class MvpService:
     def _build_chat_history_filters(
         self,
         *,
-        student_id: UUID | None = None,
-        class_id: UUID | None = None,
-        subject_id: UUID | None = None,
+        student_id: int | None = None,
+        class_id: int | None = None,
+        subject_id: int | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
     ) -> list[Any]:
@@ -1429,9 +1463,9 @@ class MvpService:
         common = {
             "page": 1,
             "page_size": 200,
-            "class_id": self._uuid_or_none(filters.get("class_id")),
-            "subject_id": self._uuid_or_none(filters.get("subject_id")),
-            "student_id": self._uuid_or_none(filters.get("student_id")),
+            "class_id": self._int_or_none(filters.get("class_id")),
+            "subject_id": self._int_or_none(filters.get("subject_id")),
+            "student_id": self._int_or_none(filters.get("student_id")),
             "start_date": self._date_or_none(filters.get("start_date")),
             "end_date": self._date_or_none(filters.get("end_date")),
             "search": filters.get("search"),
@@ -1441,7 +1475,7 @@ class MvpService:
         if current_user.role == UserRole.ADMIN:
             return await self.list_admin_chat_history(
                 **common,
-                teacher_id=self._uuid_or_none(filters.get("teacher_id")),
+                teacher_id=self._int_or_none(filters.get("teacher_id")),
             )
         if current_user.role == UserRole.TEACHER:
             return await self.list_teacher_chat_history(current_user, **common)
@@ -1460,11 +1494,11 @@ class MvpService:
     async def _list_modules(
         self,
         *,
-        teacher_id: UUID | None = None,
+        teacher_id: int | None = None,
         page: int = 1,
         page_size: int = 20,
-        class_id: UUID | None = None,
-        subject_id: UUID | None = None,
+        class_id: int | None = None,
+        subject_id: int | None = None,
         status: ModuleStatus | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
@@ -1645,7 +1679,9 @@ class MvpService:
         return data
 
     def _serialize_module(self, module: LearningModule) -> dict[str, Any]:
-        return row_to_dict(module)
+        data = row_to_dict(module)
+        data["file_url"] = self.storage.build_public_url(module.file_path)
+        return data
 
     def _serialize_chat_session(self, chat_session: ChatSession) -> dict[str, Any]:
         data = row_to_dict(chat_session)
@@ -1670,7 +1706,7 @@ class MvpService:
         elif await self.session.scalar(select(ModuleChunk.id).where(ModuleChunk.module_id == module.id)):
             raise ConflictError("Modul sudah pernah diproses. Gunakan force_reindex.")
 
-        text = source_text if source_text is not None else extract_text_from_path(module.file_url)
+        text = source_text if source_text is not None else extract_text_from_path(module.file_path)
         chunks = self._chunk_text(text)
         if not chunks:
             raise BadRequestError("File modul tidak memiliki teks yang dapat diproses.")
@@ -1699,8 +1735,10 @@ class MvpService:
             raise BadRequestError("Lampiran file tidak valid.")
         if Path(filename).suffix.lower() != ".pdf":
             raise BadRequestError("Lampiran chat siswa hanya mendukung file PDF.")
-        if len(content) > self.settings.max_upload_mb * 1024 * 1024:
-            raise BadRequestError(f"Ukuran file melebihi batas {self.settings.max_upload_mb} MB.")
+        if len(content) > self.settings.max_module_file_size_mb * 1024 * 1024:
+            raise BadRequestError(
+                f"Ukuran file melebihi batas {self.settings.max_module_file_size_mb} MB."
+            )
 
         extracted = trim_context_text(
             extract_text_from_bytes(filename, content),
@@ -1750,10 +1788,10 @@ class MvpService:
     async def _write_audit_log(
         self,
         *,
-        user_id: UUID | None,
+        user_id: int | None,
         action: str,
         target_type: str | None = None,
-        target_id: UUID | None = None,
+        target_id: int | None = None,
         description: str | None = None,
     ) -> None:
         try:
@@ -1789,10 +1827,10 @@ class MvpService:
         return stmt
 
     @staticmethod
-    def _uuid_or_none(value: Any) -> UUID | None:
+    def _int_or_none(value: Any) -> int | None:
         if not value:
             return None
-        return UUID(str(value))
+        return int(str(value))
 
     @staticmethod
     def _date_or_none(value: Any) -> date | None:

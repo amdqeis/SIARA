@@ -46,7 +46,9 @@ async def test_openapi_contains_srs_routes() -> None:
         response = await client.get("/openapi.json")
 
     assert response.status_code == 200
-    paths = response.json()["paths"]
+    schema = response.json()
+    paths = schema["paths"]
+    security_schemes = schema["components"]["securitySchemes"]
     assert "/api/auth/login" in paths
     assert "/api/admin/teachers" in paths
     assert "/api/student/chat-sessions/{id}/messages" in paths
@@ -55,6 +57,10 @@ async def test_openapi_contains_srs_routes() -> None:
     assert "/api/notifications" not in paths
     assert "/api/admin/modules/{id}/approve" not in paths
     assert "/api/admin/modules/{id}/reject" not in paths
+    assert security_schemes["HTTPBearer"]["type"] == "http"
+    assert security_schemes["HTTPBearer"]["scheme"] == "bearer"
+    assert security_schemes["HTTPBearer"]["bearerFormat"] == "JWT"
+    assert "OAuth2PasswordBearer" not in security_schemes
 
 
 @pytest.mark.anyio

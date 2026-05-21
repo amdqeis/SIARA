@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import APIRouter, Depends
 
 from app.api.routes.deps import get_mvp_service
@@ -30,7 +28,7 @@ async def create_academic_year(
 
 @router.put("/{id}", response_model=SuccessResponse)
 async def update_academic_year(
-    id: UUID,
+    id: int,
     payload: AcademicYearUpdate,
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
@@ -39,7 +37,7 @@ async def update_academic_year(
 
 @router.delete("/{id}", response_model=SuccessResponse)
 async def delete_academic_year(
-    id: UUID,
+    id: int,
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.delete_row(AcademicYear, id))
@@ -47,7 +45,7 @@ async def delete_academic_year(
 
 @router.patch("/{id}/activate", response_model=SuccessResponse)
 async def activate_academic_year(
-    id: UUID,
+    id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:

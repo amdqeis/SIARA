@@ -1,26 +1,24 @@
 from __future__ import annotations
 
-import uuid
 from datetime import date
 from typing import TYPE_CHECKING
 
 from sqlalchemy import Date, ForeignKey, Integer, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.students import Student
 
 
-class ChatLimit(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class ChatLimit(IntegerPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "chat_limits"
     __table_args__ = (UniqueConstraint("student_id", "date", name="uq_chat_limit_student_date"),)
 
-    student_id: Mapped[uuid.UUID] = mapped_column(
-        PGUUID(as_uuid=True),
+    student_id: Mapped[int] = mapped_column(
+        Integer,
         ForeignKey("students.id", ondelete="CASCADE"),
         nullable=False,
         index=True,

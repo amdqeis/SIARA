@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from pydantic import BaseModel
 
 
 class AuditLogRead(BaseModel):
-    id: UUID
-    user_id: UUID | None = None
+    id: int
+    user_id: int | None = None
     action: str
     target_type: str | None = None
-    target_id: UUID | None = None
+    target_id: int | None = None
     description: str | None = None

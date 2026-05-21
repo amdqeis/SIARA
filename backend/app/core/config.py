@@ -21,7 +21,11 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:3000"
 
-    upload_dir: Path = Path("uploads")
+    storage_dir: Path = Path("storage")
+    module_storage_dir: Path = Path("storage/modules")
+    public_file_base_url: str = "/static/modules"
+    max_module_file_size_mb: int = 20
+    upload_dir: Path = Path("storage")
     max_upload_mb: int = 25
     default_daily_chat_limit: int = 20
 
@@ -56,8 +60,27 @@ class Settings(BaseSettings):
         raise ValueError("DEBUG harus berupa boolean atau environment name yang dikenal.")
 
     @property
+    def storage_absolute_dir(self) -> Path:
+        if self.storage_dir.is_absolute():
+            return self.storage_dir
+        return Path.cwd() / self.storage_dir
+
+    @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def module_storage_absolute_dir(self) -> Path:
+        if self.module_storage_dir.is_absolute():
+            return self.module_storage_dir
+        return Path.cwd() / self.module_storage_dir
+
+    @property
+    def module_storage_relative_dir(self) -> Path:
+        try:
+            return self.module_storage_absolute_dir.relative_to(self.storage_absolute_dir)
+        except ValueError as exc:
+            raise ValueError("MODULE_STORAGE_DIR harus berada di dalam STORAGE_DIR.") from exc
 
 
 @lru_cache

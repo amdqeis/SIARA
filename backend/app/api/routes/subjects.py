@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 from fastapi import APIRouter, Depends
 
 from app.api.routes.deps import get_mvp_service
@@ -38,7 +36,7 @@ async def create_subject(
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
 async def update_subject(
-    id: UUID,
+    id: int,
     payload: SubjectUpdate,
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
@@ -51,7 +49,7 @@ async def update_subject(
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
 async def delete_subject(
-    id: UUID, service: MvpService = Depends(get_mvp_service)
+    id: int, service: MvpService = Depends(get_mvp_service)
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.delete_row(Subject, id))
 
