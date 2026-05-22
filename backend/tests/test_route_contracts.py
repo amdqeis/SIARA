@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from io import BytesIO
+from zipfile import ZipFile
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -55,6 +57,14 @@ class StubService:
             "dry_run": dry_run,
         }
         return {"created_count": 0, "error_count": 0, "dry_run": dry_run}
+
+    async def import_students_from_excel(self, excel_bytes, *, actor, dry_run):
+        self.calls["import_students_from_excel"] = {
+            "excel_bytes": excel_bytes,
+            "actor": actor,
+            "dry_run": dry_run,
+        }
+        return {"created_count": 0, "error_count": 0, "dry_run": dry_run, "source": "xlsx"}
 
     async def process_module(self, module_id, force_reindex=False):
         self.calls["process_module"] = {"module_id": module_id, "force_reindex": force_reindex}
@@ -119,6 +129,40 @@ async def test_teacher_module_upload_accepts_multipart_payload() -> None:
 
 
 @pytest.mark.anyio
+async def test_teacher_module_upload_accepts_docx_payload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    payload = {
+        "payload": (
+            None,
+            json.dumps(
+                {
+                    "title": "Modul Bahasa",
+                    "description": "Bab 2",
+                    "class_id": 1,
+                    "subject_id": 2,
+                }
+            ),
+        ),
+        "file": (
+            "modul.docx",
+            build_docx_bytes("Isi modul DOCX"),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+    }
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/teacher/modules", files=payload)
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["create_module_for_teacher"]["filename"] == "modul.docx"
+
+
+@pytest.mark.anyio
 async def test_admin_module_detail_returns_metadata() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
@@ -156,6 +200,36 @@ async def test_student_import_accepts_csv_upload() -> None:
     assert response.status_code == 200
     assert stub.calls["import_students_from_csv"]["dry_run"] is True
     assert b"student@example.com" in stub.calls["import_students_from_csv"]["csv_bytes"]
+
+
+@pytest.mark.anyio
+async def test_student_import_accepts_xlsx_upload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/admin/students/import",
+            files={
+                "file": (
+                    "students.xlsx",
+                    build_xlsx_bytes(
+                        [
+                            ["name", "email", "password", "nis", "class_id", "gender", "date_of_birth", "phone", "address"],
+                            ["Arrafi", "student@example.com", "secret", "123", "1", "L", "2010-01-01", "08123", "Jl. Test"],
+                        ]
+                    ),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
+            },
+            data={"dry_run": "false"},
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["import_students_from_excel"]["dry_run"] is False
 
 
 @pytest.mark.anyio
@@ -213,6 +287,94 @@ startxref
 %%EOF
 """
     return body.encode("utf-8")
+
+
+def build_docx_bytes(text: str) -> bytes:
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "[Content_Types].xml",
+            (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                '<Default Extension="xml" ContentType="application/xml"/>'
+                '<Override PartName="/word/document.xml" '
+                'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                "</Types>"
+            ),
+        )
+        archive.writestr(
+            "word/document.xml",
+            f"""<?xml version="1.0" encoding="UTF-8"?>
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body>
+            </w:document>""",
+        )
+    return buffer.getvalue()
+
+
+def build_xlsx_bytes(rows: list[list[str]]) -> bytes:
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "[Content_Types].xml",
+            (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                '<Default Extension="xml" ContentType="application/xml"/>'
+                '<Override PartName="/xl/workbook.xml" '
+                'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                '<Override PartName="/xl/worksheets/sheet1.xml" '
+                'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                '<Override PartName="/xl/sharedStrings.xml" '
+                'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+                "</Types>"
+            ),
+        )
+        archive.writestr(
+            "xl/workbook.xml",
+            """<?xml version="1.0" encoding="UTF-8"?>
+            <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheets><sheet name="Sheet1" sheetId="1" r:id="rId1" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></sheets>
+            </workbook>""",
+        )
+        strings = []
+        string_index = {}
+        for row in rows:
+            for value in row:
+                if value not in string_index:
+                    string_index[value] = len(strings)
+                    strings.append(value)
+        shared_strings_xml = "".join(f"<si><t>{value}</t></si>" for value in strings)
+        archive.writestr(
+            "xl/sharedStrings.xml",
+            (
+                f'<?xml version="1.0" encoding="UTF-8"?>'
+                f'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                f'count="{len(strings)}" uniqueCount="{len(strings)}">'
+                f"{shared_strings_xml}"
+                "</sst>"
+            ),
+        )
+        row_xml = []
+        for row_number, row in enumerate(rows, start=1):
+            cells = []
+            for col_number, value in enumerate(row, start=1):
+                column = chr(64 + col_number)
+                cells.append(
+                    f'<c r="{column}{row_number}" t="s"><v>{string_index[value]}</v></c>'
+                )
+            row_xml.append(f'<row r="{row_number}">{"".join(cells)}</row>')
+        archive.writestr(
+            "xl/worksheets/sheet1.xml",
+            f"""<?xml version="1.0" encoding="UTF-8"?>
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetData>{"".join(row_xml)}</sheetData>
+            </worksheet>""",
+        )
+    return buffer.getvalue()
 
 
 @pytest.mark.anyio

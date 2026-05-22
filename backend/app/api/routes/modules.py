@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
@@ -21,6 +22,8 @@ async def list_teacher_modules(
     class_id: int | None = Query(default=None),
     subject_id: int | None = Query(default=None),
     status: ModuleStatus | None = Query(default=None),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="desc"),
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
@@ -34,6 +37,8 @@ async def list_teacher_modules(
             class_id=class_id,
             subject_id=subject_id,
             status=status,
+            start_date=start_date,
+            end_date=end_date,
             sort_by=sort_by,
             sort_direction=sort_direction,
         )
@@ -103,8 +108,31 @@ async def delete_teacher_module(
     response_model=SuccessResponse,
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
-async def list_admin_modules(service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
-    return SuccessResponse(data=await service.list_admin_modules())
+async def list_admin_modules(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    class_id: int | None = Query(default=None),
+    subject_id: int | None = Query(default=None),
+    status: ModuleStatus | None = Query(default=None),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    sort_by: str | None = Query(default=None),
+    sort_direction: str = Query(default="desc"),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(
+        data=await service.list_admin_modules(
+            page=page,
+            page_size=page_size,
+            class_id=class_id,
+            subject_id=subject_id,
+            status=status,
+            start_date=start_date,
+            end_date=end_date,
+            sort_by=sort_by,
+            sort_direction=sort_direction,
+        )
+    )
 
 
 @router.get(

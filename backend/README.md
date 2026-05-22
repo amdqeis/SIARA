@@ -4,6 +4,8 @@ Backend ini adalah service FastAPI untuk aplikasi chatbot sekolah berbasis AI, m
 
 Per 21 Mei 2026, schema dev sudah direfaktor untuk memakai integer auto-increment sebagai ID utama lintas model. Penyimpanan file modul juga memakai local storage server, sedangkan database hanya menyimpan metadata file dan relasinya.
 
+Password backend sekarang memakai hashing `bcrypt` dengan cost `10`. Format hash lama `pbkdf2_sha256` sudah tidak didukung lagi, jadi akun lama perlu reset password atau reseed data sebelum bisa login.
+
 ## Quick Start
 
 ```bash

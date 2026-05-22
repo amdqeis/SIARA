@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from sqlalchemy import and_, asc, delete, desc, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -434,11 +437,28 @@ class MvpService:
         actor: CurrentUser,
         dry_run: bool = False,
     ) -> dict[str, Any]:
-        try:
-            text = csv_bytes.decode("utf-8-sig")
-        except UnicodeDecodeError as exc:
-            raise BadRequestError("File CSV harus berencoding UTF-8.") from exc
-        reader = csv.DictReader(io.StringIO(text))
+        headers, rows = self._parse_csv_rows(csv_bytes)
+        return await self._import_students_from_rows(headers, rows, actor=actor, dry_run=dry_run, source="csv")
+
+    async def import_students_from_excel(
+        self,
+        excel_bytes: bytes,
+        *,
+        actor: CurrentUser,
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        headers, rows = self._parse_xlsx_rows(excel_bytes)
+        return await self._import_students_from_rows(headers, rows, actor=actor, dry_run=dry_run, source="xlsx")
+
+    async def _import_students_from_rows(
+        self,
+        headers: list[str],
+        rows: list[dict[str, str]],
+        *,
+        actor: CurrentUser,
+        dry_run: bool,
+        source: str,
+    ) -> dict[str, Any]:
         expected = {
             "name",
             "email",
@@ -450,13 +470,15 @@ class MvpService:
             "phone",
             "address",
         }
-        if not reader.fieldnames or set(reader.fieldnames) != expected:
-            raise BadRequestError("Header CSV tidak sesuai kontrak import siswa.")
+        if set(headers) != expected:
+            raise BadRequestError("Header file import siswa tidak sesuai kontrak.")
+        if not rows:
+            raise BadRequestError("File import siswa tidak memiliki baris data.")
 
         created = 0
         errors: list[dict[str, Any]] = []
         rows_to_create: list[dict[str, Any]] = []
-        for index, row in enumerate(reader, start=2):
+        for index, row in enumerate(rows, start=2):
             row_data = {key: (value or "").strip() for key, value in row.items()}
             if not row_data["name"] or not row_data["email"] or not row_data["password"] or not row_data["nis"]:
                 errors.append({"row": index, "message": "Kolom wajib tidak boleh kosong."})
@@ -482,6 +504,15 @@ class MvpService:
             if email_exists is not None:
                 errors.append({"row": index, "message": "Email sudah terdaftar."})
                 continue
+            try:
+                birth_date = (
+                    date.fromisoformat(row_data["date_of_birth"])
+                    if row_data["date_of_birth"]
+                    else None
+                )
+            except ValueError:
+                errors.append({"row": index, "message": "date_of_birth harus berformat YYYY-MM-DD."})
+                continue
             payload = {
                 "name": row_data["name"],
                 "email": row_data["email"],
@@ -489,9 +520,7 @@ class MvpService:
                 "nis": row_data["nis"],
                 "class_id": class_id,
                 "gender": row_data["gender"] or None,
-                "date_of_birth": date.fromisoformat(row_data["date_of_birth"])
-                if row_data["date_of_birth"]
-                else None,
+                "date_of_birth": birth_date,
                 "phone": row_data["phone"] or None,
                 "address": row_data["address"] or None,
             }
@@ -505,11 +534,12 @@ class MvpService:
                 user_id=actor.id,
                 action="IMPORT_STUDENTS",
                 target_type="students",
-                description=f"Import siswa CSV: {created} berhasil, {len(errors)} gagal.",
+                description=f"Import siswa {source.upper()}: {created} berhasil, {len(errors)} gagal.",
             )
 
         return {
             "dry_run": dry_run,
+            "source": source,
             "created_count": 0 if dry_run else created,
             "valid_rows": len(rows_to_create),
             "error_count": len(errors),
@@ -927,13 +957,15 @@ class MvpService:
             chat_session_id=session_id,
             sender_type=MessageSenderType.STUDENT,
             message=normalized_message or "[PDF context uploaded]",
-            token_used=None,
+            token_used=self._estimate_token_count(
+                normalized_message or attachment_context or "[PDF context uploaded]"
+            ),
         )
         ai_message = ChatMessage(
             chat_session_id=session_id,
             sender_type=MessageSenderType.AI,
             message=answer,
-            token_used=None,
+            token_used=self._estimate_token_count(answer),
         )
         self.session.add_all([user_message, ai_message])
         await self._commit()
@@ -1173,22 +1205,28 @@ class MvpService:
         page: int = 1,
         page_size: int = 20,
         user_id: int | None = None,
+        role: UserRole | None = None,
         action: str | None = None,
         target_type: str | None = None,
+        target_id: int | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
         sort_by: str | None = None,
         sort_direction: str = "desc",
     ) -> dict[str, Any]:
-        stmt = select(AuditLog).order_by(desc(AuditLog.created_at))
-        count_stmt = select(func.count()).select_from(AuditLog)
+        stmt = select(AuditLog).join(User, AuditLog.user_id == User.id, isouter=True).order_by(desc(AuditLog.created_at))
+        count_stmt = select(func.count()).select_from(AuditLog).join(User, AuditLog.user_id == User.id, isouter=True)
         filters = []
         if user_id is not None:
             filters.append(AuditLog.user_id == user_id)
+        if role is not None:
+            filters.append(User.role == role)
         if action:
             filters.append(AuditLog.action.ilike(f"%{action}%"))
         if target_type:
             filters.append(AuditLog.target_type == target_type)
+        if target_id is not None:
+            filters.append(AuditLog.target_id == target_id)
         if start_date is not None:
             filters.append(AuditLog.created_at >= start_date)
         if end_date is not None:
@@ -1318,6 +1356,11 @@ class MvpService:
         limit.used_count += 1
 
     async def _retrieve_context(self, class_id: int, subject_id: int, query: str) -> list[str]:
+        query_embedding: list[float] | None = None
+        try:
+            query_embedding = await GeminiEmbeddingClient().embed_text(query)
+        except BadRequestError:
+            query_embedding = None
         terms = [term for term in query.lower().split() if len(term) > 3][:5]
         filters = [
             LearningModule.class_id == class_id,
@@ -1327,7 +1370,18 @@ class MvpService:
         stmt = select(ModuleChunk).join(LearningModule, LearningModule.id == ModuleChunk.module_id)
         if terms:
             stmt = stmt.where(or_(*[ModuleChunk.content.ilike(f"%{term}%") for term in terms]))
-        rows = (await self.session.scalars(stmt.where(*filters).limit(5))).all()
+        rows = (await self.session.scalars(stmt.where(*filters).limit(30))).all()
+        if query_embedding:
+            ranked_rows = [
+                (self._cosine_similarity(query_embedding, row.embedding_values), row)
+                for row in rows
+                if row.embedding_values
+            ]
+            ranked_rows = [item for item in ranked_rows if item[0] is not None]
+            if ranked_rows:
+                ranked_rows.sort(key=lambda item: item[0], reverse=True)
+                return [row.content for _, row in ranked_rows[:5]]
+        rows = rows[:5]
         return [row.content for row in rows]
 
     async def _generate_ai_answer(self, question: str, contexts: list[str]) -> str:
@@ -1436,6 +1490,86 @@ class MvpService:
         return stmt.join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id).where(
             ChatMessage.message.ilike(f"%{search}%")
         )
+
+    @staticmethod
+    def _parse_csv_rows(csv_bytes: bytes) -> tuple[list[str], list[dict[str, str]]]:
+        try:
+            text = csv_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise BadRequestError("File CSV harus berencoding UTF-8.") from exc
+        reader = csv.DictReader(io.StringIO(text))
+        if not reader.fieldnames:
+            raise BadRequestError("Header CSV tidak sesuai kontrak import siswa.")
+        return list(reader.fieldnames), [{key: value or "" for key, value in row.items()} for row in reader]
+
+    @staticmethod
+    def _parse_xlsx_rows(excel_bytes: bytes) -> tuple[list[str], list[dict[str, str]]]:
+        try:
+            with ZipFile(io.BytesIO(excel_bytes)) as archive:
+                shared_strings = MvpService._read_xlsx_shared_strings(archive)
+                sheet_path = MvpService._find_first_xlsx_sheet(archive)
+                sheet_root = ElementTree.fromstring(archive.read(sheet_path))
+        except Exception as exc:
+            raise BadRequestError("File Excel tidak valid atau tidak dapat dibaca.") from exc
+
+        namespace = {
+            "s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+        }
+        rows: list[list[str]] = []
+        for row in sheet_root.findall(".//s:sheetData/s:row", namespace):
+            values: list[str] = []
+            for cell in row.findall("s:c", namespace):
+                cell_type = cell.attrib.get("t")
+                value_node = cell.find("s:v", namespace)
+                inline_node = cell.find("s:is/s:t", namespace)
+                value = ""
+                if cell_type == "s" and value_node is not None and value_node.text:
+                    try:
+                        value = shared_strings[int(value_node.text)]
+                    except (ValueError, IndexError):
+                        value = ""
+                elif inline_node is not None and inline_node.text:
+                    value = inline_node.text
+                elif value_node is not None and value_node.text:
+                    value = value_node.text
+                values.append(value)
+            if values:
+                rows.append(values)
+
+        if not rows:
+            raise BadRequestError("File import siswa tidak memiliki header.")
+        headers = [value.strip() for value in rows[0]]
+        data_rows = [
+            {
+                header: (row[index].strip() if index < len(row) else "")
+                for index, header in enumerate(headers)
+            }
+            for row in rows[1:]
+        ]
+        return headers, data_rows
+
+    @staticmethod
+    def _read_xlsx_shared_strings(archive: ZipFile) -> list[str]:
+        path = "xl/sharedStrings.xml"
+        if path not in archive.namelist():
+            return []
+        root = ElementTree.fromstring(archive.read(path))
+        namespace = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+        return [
+            "".join(node.itertext()).strip()
+            for node in root.findall(".//s:si", namespace)
+        ]
+
+    @staticmethod
+    def _find_first_xlsx_sheet(archive: ZipFile) -> str:
+        sheet_names = sorted(
+            name
+            for name in archive.namelist()
+            if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", name)
+        )
+        if not sheet_names:
+            raise BadRequestError("Worksheet Excel tidak ditemukan.")
+        return sheet_names[0]
 
     async def _paginate_chat_sessions(
         self,
@@ -1825,6 +1959,24 @@ class MvpService:
         if hasattr(fallback_model, "created_at"):
             return stmt.order_by(desc(fallback_model.created_at))
         return stmt
+
+    @staticmethod
+    def _estimate_token_count(text: str) -> int:
+        normalized = text.strip()
+        if not normalized:
+            return 0
+        return max(1, len(normalized.split()) + len(normalized) // 12)
+
+    @staticmethod
+    def _cosine_similarity(query_values: list[float], candidate_values: list[float] | None) -> float | None:
+        if not candidate_values or len(query_values) != len(candidate_values):
+            return None
+        query_norm = sum(value * value for value in query_values) ** 0.5
+        candidate_norm = sum(value * value for value in candidate_values) ** 0.5
+        if query_norm == 0 or candidate_norm == 0:
+            return None
+        dot_product = sum(left * right for left, right in zip(query_values, candidate_values, strict=False))
+        return dot_product / (query_norm * candidate_norm)
 
     @staticmethod
     def _int_or_none(value: Any) -> int | None:

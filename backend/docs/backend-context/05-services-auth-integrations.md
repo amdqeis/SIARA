@@ -56,7 +56,7 @@ File utama:
 - `app/models/users.py`
 
 Yang sudah ada:
-- Password hashing `pbkdf2_sha256`.
+- Password hashing `bcrypt` cost `10`.
 - `PASSWORD_ITERATIONS = 390_000`.
 - `hash_password(password)`.
 - `verify_password(password, password_hash)`.

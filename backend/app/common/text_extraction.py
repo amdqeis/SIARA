@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import re
 from io import BytesIO
 from pathlib import Path
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.integrations.storage.client import LocalStorageClient
@@ -18,6 +21,10 @@ def extract_text_from_bytes(filename: str, content: bytes) -> str:
     suffix = Path(filename).suffix.lower()
     if suffix == ".pdf":
         return _extract_pdf_text(content)
+    if suffix == ".docx":
+        return _extract_docx_text(content)
+    if suffix == ".pptx":
+        return _extract_pptx_text(content)
     return content.decode("utf-8", errors="ignore")
 
 
@@ -44,3 +51,52 @@ def _extract_pdf_text(content: bytes) -> str:
         except Exception:
             continue
     return "\n".join(parts)
+
+
+def _extract_docx_text(content: bytes) -> str:
+    try:
+        with ZipFile(BytesIO(content)) as archive:
+            xml_bytes = archive.read("word/document.xml")
+    except Exception as exc:
+        raise BadRequestError("File DOCX tidak valid atau tidak dapat dibaca.") from exc
+
+    try:
+        root = ElementTree.fromstring(xml_bytes)
+    except ElementTree.ParseError as exc:
+        raise BadRequestError("File DOCX tidak valid atau tidak dapat dibaca.") from exc
+
+    namespace = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    parts = [
+        node.text.strip()
+        for node in root.findall(".//w:t", namespace)
+        if node.text and node.text.strip()
+    ]
+    return "\n".join(parts)
+
+
+def _extract_pptx_text(content: bytes) -> str:
+    try:
+        with ZipFile(BytesIO(content)) as archive:
+            slide_names = sorted(
+                name
+                for name in archive.namelist()
+                if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)
+            )
+            slide_xml = [archive.read(name) for name in slide_names]
+    except Exception as exc:
+        raise BadRequestError("File PPTX tidak valid atau tidak dapat dibaca.") from exc
+
+    namespace = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+    slides: list[str] = []
+    for xml_bytes in slide_xml:
+        try:
+            root = ElementTree.fromstring(xml_bytes)
+        except ElementTree.ParseError as exc:
+            raise BadRequestError("File PPTX tidak valid atau tidak dapat dibaca.") from exc
+        texts = [
+            node.text.strip()
+            for node in root.findall(".//a:t", namespace)
+            if node.text and node.text.strip()
+        ]
+        slides.append("\n".join(texts))
+    return "\n\n".join(slides)

@@ -51,14 +51,24 @@ async def import_students(
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
-    if not file.filename.lower().endswith(".csv"):
-        raise BadRequestError("Import siswa hanya mendukung file CSV.")
-    return SuccessResponse(
-        data=await service.import_students_from_csv(
-            await file.read(),
+    filename = (file.filename or "").lower()
+    content = await file.read()
+    if filename.endswith(".csv"):
+        data = await service.import_students_from_csv(
+            content,
             actor=current_user,
             dry_run=dry_run,
         )
+    elif filename.endswith(".xlsx"):
+        data = await service.import_students_from_excel(
+            content,
+            actor=current_user,
+            dry_run=dry_run,
+        )
+    else:
+        raise BadRequestError("Import siswa hanya mendukung file CSV atau XLSX.")
+    return SuccessResponse(
+        data=data
     )
 
 

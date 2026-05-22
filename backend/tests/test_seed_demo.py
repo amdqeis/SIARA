@@ -131,6 +131,13 @@ def test_seed_demo_credentials_are_deterministic_and_hashable() -> None:
     for credentials in DEMO_CREDENTIALS.values():
         hashed = hash_password(credentials["password"])
         assert verify_password(credentials["password"], hashed) is True
+        assert hashed.startswith("$2")
+
+
+def test_legacy_password_hashes_are_not_supported() -> None:
+    legacy_hash = "pbkdf2_sha256$390000$abcdef0123456789$deadbeef"
+
+    assert verify_password("secret", legacy_hash) is False
 
 
 def test_seed_blueprint_uses_non_versioned_api_paths() -> None:

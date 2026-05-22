@@ -1,46 +1,32 @@
 from __future__ import annotations
 
-import hashlib
-import hmac
-import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import bcrypt
 import jwt
 
 from app.core.config import get_settings
 
-PASSWORD_ALGORITHM = "pbkdf2_sha256"
-PASSWORD_ITERATIONS = 390_000
+PASSWORD_ROUNDS = 10
 
 
 def hash_password(password: str) -> str:
-    salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac(
-        "sha256",
+    return bcrypt.hashpw(
         password.encode("utf-8"),
-        bytes.fromhex(salt),
-        PASSWORD_ITERATIONS,
-    ).hex()
-    return f"{PASSWORD_ALGORITHM}${PASSWORD_ITERATIONS}${salt}${digest}"
+        bcrypt.gensalt(rounds=PASSWORD_ROUNDS),
+    ).decode("utf-8")
 
 
 def verify_password(password: str, password_hash: str) -> bool:
     try:
-        algorithm, iterations, salt, expected_digest = password_hash.split("$", 3)
+        if not password_hash.startswith("$2"):
+            return False
+        return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
     except ValueError:
         return False
-
-    if algorithm != PASSWORD_ALGORITHM:
+    except bcrypt.error:
         return False
-
-    digest = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        bytes.fromhex(salt),
-        int(iterations),
-    ).hex()
-    return hmac.compare_digest(digest, expected_digest)
 
 
 def create_access_token(

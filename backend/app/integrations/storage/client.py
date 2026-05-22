@@ -28,7 +28,11 @@ class StoredModuleFile:
 
 
 class LocalStorageClient:
-    allowed_module_extensions = {".pdf"}
+    allowed_module_types = {
+        ".pdf": {"application/pdf"},
+        ".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+        ".pptx": {"application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+    }
 
     async def save_module(self, filename: str, content: bytes, content_type: str) -> StoredModuleFile:
         settings = get_settings()
@@ -39,10 +43,14 @@ class LocalStorageClient:
 
         requested_path = Path(filename)
         suffix = requested_path.suffix.lower()
-        if suffix not in self.allowed_module_extensions:
-            raise BadRequestError("Upload modul hanya mendukung file PDF.")
-        if content_type != "application/pdf":
-            raise BadRequestError("Mime type modul harus application/pdf.")
+        if suffix not in self.allowed_module_types:
+            raise BadRequestError("Upload modul hanya mendukung file PDF, DOCX, atau PPTX.")
+        allowed_mime_types = self.allowed_module_types[suffix]
+        normalized_content_type = (content_type or "application/octet-stream").lower()
+        if normalized_content_type not in allowed_mime_types:
+            raise BadRequestError(
+                f"Mime type file {suffix} tidak valid. Gunakan salah satu: {', '.join(sorted(allowed_mime_types))}."
+            )
 
         original_filename = requested_path.name or "module.pdf"
         safe_stem = self._slugify(requested_path.stem) or "module"
