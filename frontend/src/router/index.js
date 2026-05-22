@@ -2,11 +2,17 @@ import { createRouter, createWebHistory } from 'vue-router'
 import StudentLayout from '../layouts/StudentLayout.vue'
 
 const routes = [
-  // Teacher (Guru) Routes
+  // Redirect Root to Teacher Dashboard
   {
     path: '/',
+    redirect: '/guru/dashboard'
+  },
+
+  // Teacher (Guru) Routes
+  {
+    path: '/guru',
     component: () => import('@/layouts/AppLayout.vue'),
-    redirect: '/dashboard',
+    redirect: '/guru/dashboard',
     children: [
       {
         path: 'dashboard',

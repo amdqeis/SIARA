@@ -112,11 +112,11 @@ const icons = {
 }
 
 function navigateToHistory() {
-  router.push('/histori-chat')
+  router.push('/guru/histori-chat')
 }
 
 function navigateToModul() {
-  router.push('/modul')
+  router.push('/guru/modul')
 }
 
 onMounted(() => {

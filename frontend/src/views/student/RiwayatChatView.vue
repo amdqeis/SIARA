@@ -920,4 +920,58 @@ function exportPdf(item) {
   line-height: 34px;
   user-select: none;
 }
+
+/* ============================
+   Responsive Styles
+   ============================ */
+@media (max-width: 1024px) {
+  .riwayat-page {
+    padding: 24px;
+  }
+  .riwayat-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .riwayat-page {
+    padding: 16px;
+  }
+  .page-title {
+    font-size: 22px;
+  }
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .search-box {
+    width: 100%;
+  }
+  .toolbar-right {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .list-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .riwayat-table {
+    width: 100%;
+    min-width: 650px;
+  }
+}
+
+@media (max-width: 600px) {
+  .riwayat-grid {
+    grid-template-columns: 1fr;
+  }
+  .pg-btn.pg-nav {
+    font-size: 0; /* Hides "Sebelumnya" / "Selanjutnya" text */
+    padding: 8px;
+  }
+  .pg-btn.pg-nav svg {
+    margin: 0;
+  }
+}
 </style>

@@ -1,7 +1,41 @@
 <template>
   <div class="student-shell">
+    <!-- Mobile Header -->
+    <header class="student-mobile-header">
+      <button 
+        class="student-hamburger" 
+        @click="layoutStore.toggleStudentSidebar" 
+        aria-label="Menu"
+        id="btn-student-hamburger"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+      <div class="student-mobile-logo">
+        <svg class="mobile-logo-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="currentColor"/>
+          <path d="M2 17L12 22L22 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <path d="M2 12L12 17L22 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span class="mobile-logo-name">Emerald AI</span>
+      </div>
+      <div class="student-mobile-avatar">
+        <span>{{ userInitials }}</span>
+      </div>
+    </header>
+
+    <!-- Backdrop for mobile drawer -->
+    <div 
+      v-if="layoutStore.studentSidebarOpen" 
+      class="student-sidebar-backdrop" 
+      @click="layoutStore.closeAll"
+    ></div>
+
     <!-- Sidebar -->
-    <aside class="sidebar">
+    <aside class="sidebar" :class="{ 'sidebar--open': layoutStore.studentSidebarOpen }">
       <!-- Logo -->
       <div class="sidebar-logo">
         <div class="logo-icon">
@@ -18,7 +52,7 @@
       </div>
 
       <!-- New Chat Button -->
-      <router-link to="/siswa/chat" class="btn-new-chat" id="btn-new-chat">
+      <router-link to="/siswa/chat" class="btn-new-chat" id="btn-new-chat" @click="layoutStore.closeAll">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
           <line x1="12" y1="5" x2="12" y2="19"/>
           <line x1="5" y1="12" x2="19" y2="12"/>
@@ -28,7 +62,7 @@
 
       <!-- Navigation -->
       <nav class="sidebar-nav">
-        <router-link to="/siswa/dashboard" class="nav-item" active-class="nav-item--active" id="nav-dashboard">
+        <router-link to="/siswa/dashboard" class="nav-item" active-class="nav-item--active" id="nav-dashboard" @click="layoutStore.closeAll">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="3" y="3" width="7" height="7" rx="1"/>
             <rect x="14" y="3" width="7" height="7" rx="1"/>
@@ -38,14 +72,14 @@
           Dashboard
         </router-link>
 
-        <router-link to="/siswa/chat" class="nav-item" active-class="nav-item--active" id="nav-chat">
+        <router-link to="/siswa/chat" class="nav-item" active-class="nav-item--active" id="nav-chat" @click="layoutStore.closeAll">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
           </svg>
           Chat AI
         </router-link>
 
-        <router-link to="/siswa/riwayat" class="nav-item" active-class="nav-item--active" id="nav-riwayat">
+        <router-link to="/siswa/riwayat" class="nav-item" active-class="nav-item--active" id="nav-riwayat" @click="layoutStore.closeAll">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/>
             <polyline points="12 6 12 12 16 14"/>
@@ -83,8 +117,10 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { useLayoutStore } from '@/stores/layout'
 
 const router = useRouter()
+const layoutStore = useLayoutStore()
 
 // Mock user data — nanti diganti dengan Pinia store / API
 const user = {
@@ -302,5 +338,111 @@ function handleLogout() {
   overflow-y: auto;
   overflow-x: hidden;
   min-width: 0;
+}
+
+/* ============================
+   Responsive & Mobile Header
+   ============================ */
+.student-mobile-header {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 16px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+}
+
+.student-hamburger {
+  background: transparent;
+  color: var(--text-secondary);
+  border: none;
+  cursor: pointer;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  transition: background var(--transition);
+}
+
+.student-hamburger:hover {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.student-mobile-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--primary);
+}
+
+.mobile-logo-svg {
+  color: var(--primary);
+}
+
+.mobile-logo-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.student-mobile-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.student-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(4px);
+  z-index: 199;
+  animation: fadeIn 0.2s ease;
+}
+
+@media (max-width: 768px) {
+  .student-shell {
+    flex-direction: column;
+  }
+
+  .student-mobile-header {
+    display: flex;
+  }
+
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: 100vh;
+    z-index: 200;
+    transform: translateX(-100%);
+    transition: transform var(--transition-normal);
+    box-shadow: none;
+  }
+
+  .sidebar.sidebar--open {
+    transform: translateX(0);
+    box-shadow: var(--shadow-xl);
+  }
+
+  .main-content {
+    padding-top: 56px;
+  }
 }
 </style>

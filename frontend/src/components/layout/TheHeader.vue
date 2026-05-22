@@ -1,6 +1,20 @@
 <template>
   <header class="header">
-    <h1 class="header-title">{{ pageTitle }}</h1>
+    <div class="header-left">
+      <button 
+        class="hamburger-menu" 
+        @click="layoutStore.toggleTeacherSidebar" 
+        aria-label="Toggle Sidebar"
+        id="btn-toggle-sidebar"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+      <h1 class="header-title">{{ pageTitle }}</h1>
+    </div>
     
     <div class="header-actions">
       <!-- Search Bar -->
@@ -56,7 +70,7 @@
       </div>
 
       <!-- User Avatar -->
-      <router-link to="/profil" class="header-avatar" id="btn-user-avatar" aria-label="Profil">
+      <router-link to="/guru/profil" class="header-avatar" id="btn-user-avatar" aria-label="Profil">
         <span class="avatar-text">{{ authStore.userInitials }}</span>
       </router-link>
     </div>
@@ -67,9 +81,11 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useLayoutStore } from '@/stores/layout'
 
 const route = useRoute()
 const authStore = useAuthStore()
+const layoutStore = useLayoutStore()
 const searchQuery = ref('')
 const showNotifications = ref(false)
 const notifRef = ref(null)
@@ -107,6 +123,32 @@ onUnmounted(() => {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.hamburger-menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.hamburger-menu:hover {
+  background: var(--color-gray-100);
+  color: var(--text-primary);
 }
 
 .header-title {
@@ -308,10 +350,18 @@ onUnmounted(() => {
 }
 
 @media (max-width: 768px) {
+  .header {
+    padding: 0 var(--space-4);
+  }
+
   .header-search {
     display: none;
   }
   
+  .hamburger-menu {
+    display: flex;
+  }
+
   .header-title {
     font-size: var(--font-size-md);
   }

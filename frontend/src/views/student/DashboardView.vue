@@ -607,4 +607,46 @@ function exportPdf(item) {
 .btn-load-more:hover {
   background: var(--primary-light);
 }
+
+/* ============================
+   Responsive Styles
+   ============================ */
+@media (max-width: 1024px) {
+  .dashboard {
+    padding: 24px;
+  }
+  .subjects-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .dashboard {
+    padding: 16px;
+  }
+  .dashboard-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+  .header-title {
+    font-size: 22px;
+  }
+  .limit-card {
+    min-width: 0;
+    width: 100%;
+  }
+  .subjects-grid {
+    grid-template-columns: 1fr;
+  }
+  .history-table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .history-table {
+    width: 100%;
+    min-width: 650px;
+  }
+}
 </style>

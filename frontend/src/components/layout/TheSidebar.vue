@@ -1,5 +1,5 @@
 <template>
-  <aside class="sidebar">
+  <aside class="sidebar" :class="{ 'sidebar--open': layoutStore.teacherSidebarOpen }">
     <!-- Logo -->
     <div class="sidebar-logo">
       <div class="logo-icon">
@@ -25,6 +25,7 @@
         :to="item.to"
         class="nav-item"
         :class="{ active: isActive(item.to) }"
+        @click="layoutStore.closeAll"
       >
         <span class="nav-icon" v-html="item.icon"></span>
         <span class="nav-label">{{ item.label }}</span>
@@ -47,28 +48,30 @@
 <script setup>
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useLayoutStore } from '@/stores/layout'
 
 const route = useRoute()
 const authStore = useAuthStore()
+const layoutStore = useLayoutStore()
 
 const menuItems = [
   {
-    to: '/dashboard',
+    to: '/guru/dashboard',
     label: 'Dashboard',
     icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>'
   },
   {
-    to: '/modul',
+    to: '/guru/modul',
     label: 'Modul',
     icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="12" y2="14"/></svg>'
   },
   {
-    to: '/histori-chat',
+    to: '/guru/histori-chat',
     label: 'Histori Chat',
     icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>'
   },
   {
-    to: '/profil',
+    to: '/guru/profil',
     label: 'Profil',
     icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
   }
@@ -238,6 +241,13 @@ function isActive(path) {
 @media (max-width: 768px) {
   .sidebar {
     transform: translateX(-100%);
+    box-shadow: none;
+    transition: transform var(--transition-normal);
+  }
+
+  .sidebar.sidebar--open {
+    transform: translateX(0);
+    box-shadow: var(--shadow-xl);
   }
 }
 </style>

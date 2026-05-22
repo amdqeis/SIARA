@@ -1,5 +1,12 @@
 <template>
   <div class="app-layout">
+    <!-- Backdrop for mobile drawer -->
+    <div 
+      v-if="layoutStore.teacherSidebarOpen" 
+      class="sidebar-backdrop" 
+      @click="layoutStore.closeAll"
+    ></div>
+
     <TheSidebar />
     <div class="app-main">
       <TheHeader />
@@ -17,6 +24,9 @@
 <script setup>
 import TheSidebar from '@/components/layout/TheSidebar.vue'
 import TheHeader from '@/components/layout/TheHeader.vue'
+import { useLayoutStore } from '@/stores/layout'
+
+const layoutStore = useLayoutStore()
 </script>
 
 <style scoped>
@@ -38,6 +48,16 @@ import TheHeader from '@/components/layout/TheHeader.vue'
   flex: 1;
   padding: var(--space-6);
   overflow-y: auto;
+}
+
+/* Sidebar Backdrop Mobile */
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(4px);
+  z-index: 199;
+  animation: fadeIn 0.2s ease;
 }
 
 /* Page transitions */

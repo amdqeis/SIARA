@@ -717,4 +717,42 @@ onMounted(() => {
   color: #78350f;
   line-height: 1.5;
 }
+
+/* ============================
+   Responsive Styles
+   ============================ */
+@media (max-width: 900px) {
+  .chat-sidebar {
+    display: none;
+  }
+  .message-content-wrapper {
+    max-width: 85%;
+  }
+}
+
+@media (max-width: 768px) {
+  .chat-header {
+    padding: 12px 16px;
+  }
+  .messages-area {
+    padding: 16px;
+    gap: 16px;
+  }
+  .input-area {
+    padding: 12px 16px 16px;
+  }
+  .input-box {
+    padding: 8px 8px 8px 12px;
+    border-radius: var(--radius-lg);
+  }
+  .message-bubble {
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .ai-avatar, .user-avatar-msg {
+    width: 32px;
+    height: 32px;
+    margin-top: 12px;
+  }
+}
 </style>
