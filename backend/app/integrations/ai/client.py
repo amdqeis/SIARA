@@ -26,6 +26,8 @@ class StubAIClient:
 
 class GeminiAIClient:
     async def generate_answer(self, question: str, context: list[str]) -> str:
+        from app.utils.retry_utils import retry_async
+        
         settings = get_settings()
         if not settings.gemini_api_key:
             raise BadRequestError("GEMINI_API_KEY belum dikonfigurasi.")
@@ -35,10 +37,19 @@ class GeminiAIClient:
         prompt = self._build_prompt(question, context)
 
         try:
-            response_text = await asyncio.wait_for(
-                asyncio.to_thread(self._generate_sync, prompt),
-                timeout=settings.gemini_timeout_seconds,
+            # Wrap generate_content call with retry logic
+            async def _call_gemini():
+                return await asyncio.wait_for(
+                    asyncio.to_thread(self._generate_sync, prompt),
+                    timeout=settings.gemini_timeout_seconds,
+                )
+            
+            response_text = await retry_async(
+                _call_gemini,
+                max_retries=3,
+                base_delay=1.0,
             )
+            
         except TimeoutError as exc:
             raise UpstreamTimeoutError("Gemini timeout.") from exc
         except BadRequestError:
