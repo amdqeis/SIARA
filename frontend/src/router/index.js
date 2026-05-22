@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import StudentLayout from '../layouts/StudentLayout.vue'
 
 const routes = [
+  // Teacher (Guru) Routes
   {
     path: '/',
     component: () => import('@/layouts/AppLayout.vue'),
@@ -31,6 +33,33 @@ const routes = [
         meta: { title: 'Profil Saya', icon: 'profil' }
       }
     ]
+  },
+
+  // Student (Siswa) Routes
+  {
+    path: '/siswa',
+    component: StudentLayout,
+    redirect: '/siswa/dashboard',
+    children: [
+      {
+        path: 'dashboard',
+        name: 'student-dashboard',
+        component: () => import('../views/student/DashboardView.vue'),
+        meta: { title: 'Dashboard — Emerald AI' }
+      },
+      {
+        path: 'chat',
+        name: 'student-chat',
+        component: () => import('../views/student/ChatView.vue'),
+        meta: { title: 'Chat AI — Emerald AI' }
+      },
+      {
+        path: 'riwayat',
+        name: 'student-riwayat',
+        component: () => import('../views/student/RiwayatChatView.vue'),
+        meta: { title: 'Riwayat Chat — Emerald AI' }
+      }
+    ]
   }
 ]
 
@@ -40,7 +69,11 @@ const router = createRouter({
 })
 
 router.beforeEach((to, from, next) => {
-  document.title = `${to.meta.title || 'Educator AI'} - Educator AI`
+  if (to.meta && to.meta.title) {
+    document.title = to.meta.title.includes('—') ? to.meta.title : `${to.meta.title} - Educator AI`
+  } else {
+    document.title = 'Educator AI'
+  }
   next()
 })
 

@@ -1,0 +1,720 @@
+<template>
+  <div class="chat-page">
+    <!-- Chat Main Area -->
+    <div class="chat-main">
+      <!-- Chat Header -->
+      <header class="chat-header">
+        <div class="chat-header-left">
+          <h1 class="chat-title">Tanya Asisten AI</h1>
+        </div>
+        <div class="chat-header-right">
+          <div class="header-avatar">
+            <span>BS</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Messages Area -->
+      <div class="messages-area" ref="messagesContainer" id="messages-area">
+        <!-- Date separator -->
+        <div v-if="messages.length > 0" class="date-separator">
+          <span>{{ currentDate }}</span>
+        </div>
+
+        <template v-for="msg in messages" :key="msg.id">
+          <!-- AI Message -->
+          <div v-if="msg.role === 'ai'" class="message-group message-ai">
+            <div class="ai-avatar">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="white"/>
+                <path d="M2 17L12 22L22 17" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                <path d="M2 12L12 17L22 12" stroke="white" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div class="message-content-wrapper">
+              <span class="message-sender-label">Asisten AI</span>
+              <div class="message-bubble message-bubble--ai">
+                <div class="message-text" v-html="formatMessage(msg.content)"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- User Message -->
+          <div v-else class="message-group message-user">
+            <div class="message-content-wrapper message-content-wrapper--user">
+              <span class="message-sender-label message-sender-label--user">Kamu</span>
+              <div class="message-bubble message-bubble--user">
+                <p class="message-text">{{ msg.content }}</p>
+              </div>
+            </div>
+            <div class="user-avatar-msg">
+              <span>BS</span>
+            </div>
+          </div>
+        </template>
+
+        <!-- Typing indicator -->
+        <div v-if="isTyping" class="message-group message-ai" id="typing-indicator">
+          <div class="ai-avatar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="white"/>
+              <path d="M2 17L12 22L22 17" stroke="white" stroke-width="2" stroke-linecap="round"/>
+              <path d="M2 12L12 17L22 12" stroke="white" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="message-content-wrapper">
+            <span class="message-sender-label">Asisten AI</span>
+            <div class="message-bubble message-bubble--ai typing-bubble">
+              <span class="dot"></span>
+              <span class="dot"></span>
+              <span class="dot"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Input Area -->
+      <div class="input-area">
+        <!-- Subject filter chips -->
+        <div class="subject-chips">
+          <button
+            v-for="subj in subjects"
+            :key="subj.id"
+            class="chip"
+            :class="{ 'chip--active': selectedSubject === subj.id }"
+            :id="`chip-${subj.id}`"
+            @click="selectSubject(subj.id)"
+          >
+            {{ subj.name }}
+          </button>
+        </div>
+
+        <!-- Text Input -->
+        <div class="input-box">
+          <textarea
+            v-model="inputText"
+            class="chat-input"
+            id="chat-input"
+            placeholder="Tanyakan materi pelajaranmu di sini..."
+            rows="1"
+            @keydown.enter.exact.prevent="sendMessage"
+            @input="autoResize"
+            ref="inputRef"
+          ></textarea>
+          <button
+            class="btn-send"
+            id="btn-send"
+            :disabled="!inputText.trim() || isTyping"
+            @click="sendMessage"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <line x1="22" y1="2" x2="11" y2="13"/>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar Info -->
+    <aside class="chat-sidebar">
+      <!-- Quota Info -->
+      <div class="quota-card">
+        <p class="quota-title">Sisa Kuota Harian</p>
+        <div class="quota-gauge">
+          <svg class="quota-svg" viewBox="0 0 80 80">
+            <circle class="quota-track" cx="40" cy="40" r="32"/>
+            <circle
+              class="quota-fill"
+              cx="40" cy="40" r="32"
+              :stroke-dasharray="quotaCircumference"
+              :stroke-dashoffset="quotaDashOffset"
+            />
+          </svg>
+          <div class="quota-center">
+            <span class="quota-num">{{ chatLimit.remaining }}</span>
+            <span class="quota-denom">/ {{ chatLimit.total }}</span>
+          </div>
+        </div>
+        <p class="quota-desc">
+          Kamu punya <strong>{{ chatLimit.remaining }} pertanyaan</strong> tersisa hari ini.
+        </p>
+      </div>
+
+      <!-- Tips Card -->
+      <div class="tips-card">
+        <div class="tips-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+        </div>
+        <div class="tips-text">
+          <p class="tips-title">Tips</p>
+          <p class="tips-desc">Pilih mata pelajaran sebelum bertanya agar AI memberikan jawaban yang lebih relevan.</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, nextTick, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+
+const route = useRoute()
+
+const messagesContainer = ref(null)
+const inputRef = ref(null)
+const inputText = ref('')
+const isTyping = ref(false)
+
+const currentDate = new Date().toLocaleDateString('id-ID', {
+  weekday: 'long',
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric'
+})
+
+const chatLimit = ref({ remaining: 8, total: 10 })
+
+const quotaCircumference = computed(() => 2 * Math.PI * 32)
+const quotaDashOffset = computed(() => {
+  const pct = chatLimit.value.remaining / chatLimit.value.total
+  return quotaCircumference.value * (1 - pct)
+})
+
+const subjects = ref([
+  { id: 'kimia', name: 'Kimia' },
+  { id: 'matematika', name: 'Matematika' },
+  { id: 'fisika', name: 'Fisika' },
+  { id: 'biologi', name: 'Biologi' },
+  { id: 'sejarah', name: 'Sejarah' }
+])
+
+const selectedSubject = ref(route.query.subject || 'kimia')
+
+const messages = ref([
+  { id: 1, role: 'ai', content: 'Halo! Aku Asisten AI dari Emerald. Ada materi Kimia atau Matematika yang bikin kamu bingung hari ini?' },
+  { id: 2, role: 'user', content: 'Bisa tolong jelaskan tentang ikatan kovalen polar? Aku masih kurang paham bedanya dengan non-polar.' },
+  {
+    id: 3,
+    role: 'ai',
+    content: `Tentu! Perbedaan utama antara ikatan kovalen polar dan non-polar terletak pada bagaimana elektron ditarik oleh atom-atom yang berikatan.\n\n**Kovalen Polar:** Pasangan elektron ditarik lebih kuat ke salah satu atom karena perbedaan keelektronegatifan yang cukup besar (contoh: H₂O, HCl). Ini menciptakan 'kutub' positif dan negatif.\n\n**Kovalen Non-polar:** Pasangan elektron dibagi secara merata karena atom-atom memiliki keelektronegatifan yang sama atau hampir sama (contoh: O₂, CH₄).`
+  }
+])
+
+let msgIdCounter = 4
+
+function formatMessage(text) {
+  return text
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n\n/g, '</p><p style="margin-top:10px">')
+    .replace(/\n/g, '<br/>')
+}
+
+function selectSubject(id) {
+  selectedSubject.value = id
+}
+
+function autoResize(e) {
+  const el = e.target
+  el.style.height = 'auto'
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px'
+}
+
+async function sendMessage() {
+  const text = inputText.value.trim()
+  if (!text || isTyping.value || chatLimit.value.remaining === 0) return
+
+  // Add user message
+  messages.value.push({ id: msgIdCounter++, role: 'user', content: text })
+  inputText.value = ''
+
+  if (inputRef.value) {
+    inputRef.value.style.height = 'auto'
+  }
+
+  await scrollToBottom()
+
+  // Simulate AI response
+  isTyping.value = true
+  chatLimit.value.remaining = Math.max(0, chatLimit.value.remaining - 1)
+
+  await scrollToBottom()
+
+  setTimeout(async () => {
+    isTyping.value = false
+    messages.value.push({
+      id: msgIdCounter++,
+      role: 'ai',
+      content: `Pertanyaan bagus tentang **${selectedSubject.value}**! Berdasarkan modul yang tersedia, berikut penjelasannya...\n\nIni adalah jawaban simulasi dari Asisten AI. Data sebenarnya akan diambil dari modul yang telah diunggah guru.`
+    })
+    await scrollToBottom()
+  }, 1800)
+}
+
+function capitalize(str) {
+  return str.charAt(0).toUpperCase() + str.slice(1)
+}
+
+async function scrollToBottom() {
+  await nextTick()
+  if (messagesContainer.value) {
+    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+  }
+}
+
+onMounted(() => {
+  scrollToBottom()
+})
+</script>
+
+<style scoped>
+.chat-page {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ============================
+   Chat Main Area
+   ============================ */
+.chat-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #fafbfc;
+}
+
+/* Header */
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 28px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.chat-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.chat-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.chat-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-icon-header {
+  position: relative;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 7px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition), color var(--transition);
+}
+
+.btn-icon-header:hover {
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+.notif-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  background: #e11d48;
+  border-radius: 50%;
+  border: 1.5px solid white;
+}
+
+.header-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* Messages Area */
+.messages-area {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  scroll-behavior: smooth;
+}
+
+.date-separator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px 0;
+}
+
+.date-separator span {
+  background: var(--border);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 4px 14px;
+  border-radius: var(--radius-full);
+}
+
+/* Message Groups */
+.message-group {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.message-user {
+  flex-direction: row-reverse;
+}
+
+.ai-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 20px;
+}
+
+.user-avatar-msg {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 20px;
+}
+
+.message-content-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 68%;
+}
+
+.message-content-wrapper--user {
+  align-items: flex-end;
+}
+
+.message-sender-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 0 4px;
+}
+
+.message-sender-label--user {
+  text-align: right;
+}
+
+/* Message Bubbles */
+.message-bubble {
+  border-radius: 16px;
+  padding: 14px 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.message-bubble--ai {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top-left-radius: 4px;
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.message-bubble--user {
+  background: var(--primary);
+  color: white;
+  border-top-right-radius: 4px;
+}
+
+.message-text :deep(strong) {
+  font-weight: 700;
+}
+
+/* Typing indicator */
+.typing-bubble {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 14px 18px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  background: var(--text-muted);
+  border-radius: 50%;
+  animation: bounce 1.2s infinite ease-in-out;
+}
+
+.dot:nth-child(1) { animation-delay: 0s; }
+.dot:nth-child(2) { animation-delay: 0.2s; }
+.dot:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes bounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+  40% { transform: translateY(-8px); opacity: 1; }
+}
+
+/* Input Area */
+.input-area {
+  padding: 16px 28px 24px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.subject-chips {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  background: var(--bg);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  padding: 5px 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: all var(--transition);
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--primary-muted);
+  color: var(--primary);
+  background: var(--primary-light);
+}
+
+.chip--active {
+  background: var(--primary);
+  color: white;
+  border-color: var(--primary);
+}
+
+.input-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 10px 10px 10px 18px;
+  transition: border-color var(--transition);
+}
+
+.input-box:focus-within {
+  border-color: var(--primary-muted);
+}
+
+.chat-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 13.5px;
+  color: var(--text-primary);
+  resize: none;
+  line-height: 1.5;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.chat-input::placeholder {
+  color: var(--text-muted);
+}
+
+.btn-send {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background var(--transition), transform var(--transition);
+}
+
+.btn-send:hover:not(:disabled) {
+  background: var(--primary-dark);
+  transform: scale(1.05);
+}
+
+.btn-send:disabled {
+  background: var(--border);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+/* ============================
+   Chat Sidebar
+   ============================ */
+.chat-sidebar {
+  width: 240px;
+  min-width: 240px;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+/* Quota Card */
+.quota-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.quota-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.quota-gauge {
+  position: relative;
+  width: 80px;
+  height: 80px;
+}
+
+.quota-svg {
+  width: 80px;
+  height: 80px;
+  transform: rotate(-90deg);
+}
+
+.quota-track {
+  fill: none;
+  stroke: var(--primary-muted);
+  stroke-width: 7;
+}
+
+.quota-fill {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.6s ease;
+}
+
+.quota-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.quota-num {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--primary);
+  line-height: 1;
+}
+
+.quota-denom {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.quota-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.quota-desc strong {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Tips Card */
+.tips-card {
+  background: #fffbeb;
+  border: 1px solid #fef3c7;
+  border-radius: var(--radius-md);
+  padding: 14px 14px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.tips-icon {
+  color: #d97706;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.tips-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #92400e;
+  margin-bottom: 3px;
+}
+
+.tips-desc {
+  font-size: 11.5px;
+  color: #78350f;
+  line-height: 1.5;
+}
+</style>
