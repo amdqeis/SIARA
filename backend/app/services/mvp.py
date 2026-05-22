@@ -915,25 +915,30 @@ class MvpService:
         attachment_context = await self._build_attachment_context(attachment)
         if attachment_context:
             contexts = [*contexts, attachment_context]
+        
+        answer = None
+        answer_tokens = 0
+        
         if contexts:
-            answer = await self._generate_ai_answer(
+            answer, answer_tokens = await self._generate_ai_answer(
                 normalized_message or "Tolong bantu jelaskan isi file PDF ini.",
                 contexts,
             )
         else:
             answer = "Materi belum tersedia atau belum ditemukan dalam modul pembelajaran yang relevan."
+            answer_tokens = 0
 
         user_message = ChatMessage(
             chat_session_id=session_id,
             sender_type=MessageSenderType.STUDENT,
             message=normalized_message or "[PDF context uploaded]",
-            token_used=None,
+            token_used=None,  # Student message doesn't use tokens
         )
         ai_message = ChatMessage(
             chat_session_id=session_id,
             sender_type=MessageSenderType.AI,
             message=answer,
-            token_used=None,
+            token_used=answer_tokens,  # ✅ NOW TRACKED
         )
         self.session.add_all([user_message, ai_message])
         await self._commit()
@@ -1330,11 +1335,36 @@ class MvpService:
         rows = (await self.session.scalars(stmt.where(*filters).limit(5))).all()
         return [row.content for row in rows]
 
-    async def _generate_ai_answer(self, question: str, contexts: list[str]) -> str:
+    async def _generate_ai_answer(self, question: str, contexts: list[str]) -> tuple[str, int]:
+        """
+        Generate AI answer and return response with token count.
+        
+        Returns:
+            (response_text, total_tokens_used)
+        """
+        from app.utils.token_utils import TokenEstimator
+        
         try:
-            return await GeminiAIClient().generate_answer(question, contexts)
+            response = await GeminiAIClient().generate_answer(question, contexts)
+            
+            # Calculate token usage
+            question_tokens = TokenEstimator.estimate_tokens(question)
+            context_tokens = TokenEstimator.estimate_tokens("\n".join(contexts))
+            response_tokens = TokenEstimator.estimate_response_tokens(response)
+            
+            total_tokens = question_tokens + context_tokens + response_tokens
+            
+            logger.debug(
+                f"Token usage - Question: {question_tokens}, "
+                f"Context: {context_tokens}, Response: {response_tokens}, "
+                f"Total: {total_tokens}"
+            )
+            
+            return response, total_tokens
+            
         except BadRequestError:
-            return "AI provider belum dikonfigurasi. Materi sudah ditemukan tetapi jawaban otomatis belum tersedia."
+            error_msg = "AI provider belum dikonfigurasi. Materi sudah ditemukan tetapi jawaban otomatis belum tersedia."
+            return error_msg, 0
 
     def _moderate_question(self, question: str) -> dict[str, str] | None:
         normalized = question.lower()
