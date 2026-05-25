@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -13,6 +14,7 @@ from app.core.constants import UserRole
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import decode_access_token
 from app.db.session import get_session
+from app.models.revoked_tokens import RevokedToken
 from app.models.users import User
 
 bearer_scheme = HTTPBearer(
@@ -54,8 +56,18 @@ async def get_current_user(
         raise UnauthorizedError("Token autentikasi tidak valid.") from exc
 
     subject = payload.get("sub")
-    if not subject:
+    token_jti = payload.get("jti")
+    if not subject or not token_jti:
         raise UnauthorizedError("Token autentikasi tidak valid.")
+
+    revoked = await session.scalar(
+        select(RevokedToken.id).where(
+            RevokedToken.token_jti == str(token_jti),
+            RevokedToken.expires_at > datetime.now(UTC),
+        )
+    )
+    if revoked is not None:
+        raise UnauthorizedError("Token autentikasi sudah logout.")
 
     try:
         user_id = int(str(subject))

@@ -4,6 +4,7 @@ from app.db import import_models as _import_models  # noqa: F401
 from app.db.base import Base
 from app.models.chat import ChatMessage
 from app.models.exports import ExportLog
+from app.models.module_processing import ModuleChunk
 from app.models.modules import LearningModule
 from app.models.users import User
 
@@ -71,6 +72,7 @@ def test_model_columns_match_srs_table_contracts() -> None:
             "subject_id",
             "created_at",
             "updated_at",
+            "deleted_at",
         },
         "classes": {
             "id",
@@ -80,6 +82,7 @@ def test_model_columns_match_srs_table_contracts() -> None:
             "academic_year_id",
             "created_at",
             "updated_at",
+            "deleted_at",
         },
         "export_logs": {
             "id",
@@ -96,6 +99,7 @@ def test_model_columns_match_srs_table_contracts() -> None:
             "page_number",
             "embedding_id",
             "embedding_values",
+            "embedding_vector",
             "created_at",
         },
         "modules": {
@@ -112,8 +116,13 @@ def test_model_columns_match_srs_table_contracts() -> None:
             "mime_type",
             "rejection_reason",
             "status",
+            "processing_status",
+            "processing_error",
+            "processed_at",
+            "chunk_count",
             "created_at",
             "updated_at",
+            "deleted_at",
         },
         "moderation_violations": {
             "id",
@@ -135,6 +144,7 @@ def test_model_columns_match_srs_table_contracts() -> None:
             "address",
             "created_at",
             "updated_at",
+            "deleted_at",
         },
         "subjects": {
             "id",
@@ -142,6 +152,7 @@ def test_model_columns_match_srs_table_contracts() -> None:
             "description",
             "created_at",
             "updated_at",
+            "deleted_at",
         },
         "teachers": {
             "id",
@@ -151,6 +162,7 @@ def test_model_columns_match_srs_table_contracts() -> None:
             "address",
             "created_at",
             "updated_at",
+            "deleted_at",
         },
         "teaching_assignments": {
             "id",
@@ -160,6 +172,14 @@ def test_model_columns_match_srs_table_contracts() -> None:
             "academic_year_id",
             "created_at",
             "updated_at",
+            "deleted_at",
+        },
+        "revoked_tokens": {
+            "id",
+            "created_at",
+            "token_jti",
+            "user_id",
+            "expires_at",
         },
         "users": {
             "id",
@@ -207,6 +227,11 @@ def test_model_indexes_cover_core_lookup_paths() -> None:
         "users": {"ix_users_email"},
         "students": {"ix_students_nis", "ix_students_class_id"},
         "teachers": {"ix_teachers_nip"},
+        "revoked_tokens": {
+            "ix_revoked_tokens_token_jti",
+            "ix_revoked_tokens_user_id",
+            "ix_revoked_tokens_expires_at",
+        },
         "chat_sessions": {
             "ix_chat_sessions_student_id",
             "ix_chat_sessions_class_id",
@@ -219,6 +244,9 @@ def test_model_indexes_cover_core_lookup_paths() -> None:
             "ix_audit_logs_target_type",
             "ix_audit_logs_target_id",
         },
+        "modules": {
+            "ix_modules_processing_status",
+        },
     }
 
     for table_name, index_names in expected_indexes.items():
@@ -228,11 +256,8 @@ def test_model_indexes_cover_core_lookup_paths() -> None:
 
 def test_sqlalchemy_enums_store_lowercase_values_for_postgresql() -> None:
     assert list(LearningModule.__table__.c.status.type.enums) == [
-        "draft",
-        "pending_review",
         "published",
         "archived",
-        "rejected",
     ]
     assert list(User.__table__.c.role.type.enums) == ["admin", "teacher", "student"]
     assert list(ChatMessage.__table__.c.sender_type.type.enums) == ["student", "ai", "system"]
@@ -244,6 +269,10 @@ def test_module_status_server_default_matches_lowercase_enum_label() -> None:
 
     assert server_default is not None
     assert str(server_default.arg) == "published"
+
+
+def test_module_chunk_uses_native_vector_column_for_retrieval() -> None:
+    assert ModuleChunk.__table__.c.embedding_vector.type.dim == 768
 
 
 def test_primary_and_module_foreign_keys_use_integer_ids() -> None:

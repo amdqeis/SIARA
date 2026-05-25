@@ -6,7 +6,7 @@ from sqlalchemy import ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
+from app.db.mixins import IntegerPrimaryKeyMixin, SoftDeleteMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.academic_years import AcademicYear
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from app.models.teaching_assignments import TeachingAssignment
 
 
-class SchoolClass(IntegerPrimaryKeyMixin, TimestampMixin, Base):
+class SchoolClass(IntegerPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "classes"
 
     name: Mapped[str] = mapped_column(String(100), nullable=False, index=True)

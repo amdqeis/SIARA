@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from typing import Protocol
 
 from app.core.config import get_settings
@@ -19,6 +20,19 @@ class AIClient(Protocol):
         """Generate an answer from a question and retrieved learning context."""
 
 
+@dataclass(frozen=True)
+class AIUsage:
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
+
+
+@dataclass(frozen=True)
+class AIResponse:
+    text: str
+    usage: AIUsage
+
+
 class StubAIClient:
     async def generate_answer(self, question: str, context: list[str]) -> str:
         raise NotImplementedError("AI provider belum dipilih.")
@@ -26,6 +40,10 @@ class StubAIClient:
 
 class GeminiAIClient:
     async def generate_answer(self, question: str, context: list[str]) -> str:
+        response = await self.generate_answer_with_usage(question, context)
+        return response.text
+
+    async def generate_answer_with_usage(self, question: str, context: list[str]) -> AIResponse:
         from app.utils.retry_utils import retry_async
         
         settings = get_settings()
@@ -44,7 +62,7 @@ class GeminiAIClient:
                     timeout=settings.gemini_timeout_seconds,
                 )
             
-            response_text = await retry_async(
+            response = await retry_async(
                 _call_gemini,
                 max_retries=3,
                 base_delay=1.0,
@@ -58,10 +76,10 @@ class GeminiAIClient:
             logger.warning("Gemini generate_content failed: %s", exc.__class__.__name__)
             raise UpstreamServiceError("AI service sedang tidak tersedia.") from exc
 
-        normalized = response_text.strip()
+        normalized = response.text.strip()
         if not normalized:
             raise UpstreamServiceError("AI service mengembalikan response kosong.")
-        return normalized
+        return AIResponse(text=normalized, usage=response.usage)
 
     @staticmethod
     def _build_prompt(question: str, context: list[str]) -> str:
@@ -75,7 +93,7 @@ class GeminiAIClient:
         )
 
     @staticmethod
-    def _generate_sync(prompt: str) -> str:
+    def _generate_sync(prompt: str) -> AIResponse:
         settings = get_settings()
         try:
             from google import genai
@@ -96,7 +114,18 @@ class GeminiAIClient:
             )
         except errors.ClientError as exc:
             raise UpstreamServiceError(GeminiAIClient._format_client_error(exc, model_name)) from exc
-        return str(getattr(response, "text", "") or "")
+        usage_metadata = getattr(response, "usage_metadata", None)
+        input_tokens = getattr(usage_metadata, "prompt_token_count", None)
+        output_tokens = getattr(usage_metadata, "candidates_token_count", None)
+        total_tokens = getattr(usage_metadata, "total_token_count", None)
+        return AIResponse(
+            text=str(getattr(response, "text", "") or ""),
+            usage=AIUsage(
+                input_tokens=int(input_tokens) if input_tokens is not None else None,
+                output_tokens=int(output_tokens) if output_tokens is not None else None,
+                total_tokens=int(total_tokens) if total_tokens is not None else None,
+            ),
+        )
 
     @staticmethod
     def _resolve_model_name(model_name: str) -> str:

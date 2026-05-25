@@ -7,6 +7,10 @@ class ChatSessionCreate(BaseModel):
     subject_id: int
     title: str | None = None
 
+
+class ChatMessageCreate(BaseModel):
+    message: str
+
 class ChatSessionRead(BaseModel):
     id: int
     student_id: int

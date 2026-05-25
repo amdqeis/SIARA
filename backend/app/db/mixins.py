@@ -38,3 +38,11 @@ class CreatedAtMixin:
         nullable=False,
         server_default=func.now(),
     )
+
+
+class SoftDeleteMixin:
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        index=True,
+    )

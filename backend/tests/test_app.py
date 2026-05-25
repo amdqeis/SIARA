@@ -95,6 +95,7 @@ def test_metadata_registers_all_expected_tables() -> None:
         "export_logs",
         "module_chunks",
         "modules",
+        "revoked_tokens",
         "students",
         "subjects",
         "teachers",

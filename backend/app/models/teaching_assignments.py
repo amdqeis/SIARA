@@ -6,7 +6,7 @@ from sqlalchemy import ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
+from app.db.mixins import IntegerPrimaryKeyMixin, SoftDeleteMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.academic_years import AcademicYear
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from app.models.teachers import Teacher
 
 
-class TeachingAssignment(IntegerPrimaryKeyMixin, TimestampMixin, Base):
+class TeachingAssignment(IntegerPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "teaching_assignments"
     __table_args__ = (
         UniqueConstraint(

@@ -18,8 +18,8 @@ async def download_module_file(
     current_user: CurrentUser = Depends(get_current_user),
     service: MvpService = Depends(get_mvp_service),
 ) -> FileResponse:
-    file_path = await service.authorize_module_download(current_user, id)
-    if not file_path:
+    file_metadata = await service.authorize_module_download(current_user, id)
+    if not file_metadata.get("file_path"):
         raise NotFoundError("File modul tidak tersedia.")
-    resolved = LocalStorageClient.resolve_module_path(file_path)
-    return FileResponse(resolved, media_type="application/pdf", filename=resolved.name)
+    resolved = LocalStorageClient.resolve_module_path(file_metadata["file_path"])
+    return FileResponse(resolved, media_type=file_metadata["mime_type"], filename=resolved.name)

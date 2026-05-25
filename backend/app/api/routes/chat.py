@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends
 
 from app.api.routes.deps import get_mvp_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.exceptions import BadRequestError
 from app.core.rbac import CurrentUser, require_roles
-from app.schemas.chat import ChatSessionCreate
+from app.schemas.chat import ChatMessageCreate, ChatSessionCreate
 from app.services.mvp import MvpService
 
 router = APIRouter(dependencies=[Depends(require_roles(UserRole.STUDENT))])
@@ -52,26 +52,16 @@ async def get_chat_session(
 @router.post("/student/chat-sessions/{id}/messages", response_model=SuccessResponse)
 async def create_chat_message(
     id: int,
-    message: str | None = Form(default=None),
-    file: UploadFile | None = File(default=None),
+    payload: ChatMessageCreate,
     current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
-    if not (message and message.strip()) and file is None:
-        raise BadRequestError("Minimal kirim pesan atau file PDF.")
+    if not payload.message.strip():
+        raise BadRequestError("Pesan wajib diisi.")
     return SuccessResponse(
         data=await service.create_chat_message(
             current_user,
             id,
-            message or "",
-            attachment=(
-                {
-                    "filename": file.filename,
-                    "content": await file.read(),
-                    "content_type": file.content_type or "application/octet-stream",
-                }
-                if file is not None
-                else None
-            ),
+            payload.message,
         )
     )

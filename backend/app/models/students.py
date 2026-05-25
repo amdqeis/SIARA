@@ -7,7 +7,7 @@ from sqlalchemy import Date, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
+from app.db.mixins import IntegerPrimaryKeyMixin, SoftDeleteMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.chat import ChatSession
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from app.models.users import User
 
 
-class Student(IntegerPrimaryKeyMixin, TimestampMixin, Base):
+class Student(IntegerPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "students"
 
     user_id: Mapped[int] = mapped_column(

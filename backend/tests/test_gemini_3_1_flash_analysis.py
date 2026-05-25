@@ -9,17 +9,24 @@ This test suite:
 4. Compares old vs new model performance
 5. Provides detailed analytics
 """
+# ruff: noqa
 
 from __future__ import annotations
 
 import json
 import math
+import os
 from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
 from app.integrations.ai.client import GeminiAIClient
 from app.core.config import get_settings
+
+pytestmark = pytest.mark.skipif(
+    os.getenv("RUN_LIVE_GEMINI_TESTS") != "1",
+    reason="Live Gemini analysis tests require RUN_LIVE_GEMINI_TESTS=1.",
+)
 
 # Gemini Pricing (per 1 million tokens)
 GEMINI_PRICING = {

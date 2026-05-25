@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import JSON, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -25,4 +26,5 @@ class ModuleChunk(IntegerPrimaryKeyMixin, CreatedAtMixin, Base):
     page_number: Mapped[int | None] = mapped_column(Integer)
     embedding_id: Mapped[str | None] = mapped_column(String(255), index=True)
     embedding_values: Mapped[list[float] | None] = mapped_column(JSON)
+    embedding_vector: Mapped[list[float] | None] = mapped_column(Vector(768))
     module: Mapped[LearningModule] = relationship("LearningModule", back_populates="chunks")

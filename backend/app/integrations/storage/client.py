@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
@@ -55,11 +56,12 @@ class LocalStorageClient:
         original_filename = requested_path.name or "module.pdf"
         safe_stem = self._slugify(requested_path.stem) or "module"
         stored_filename = f"{safe_stem}-{uuid4().hex}{suffix}"
-        storage_dir = settings.module_storage_absolute_dir
+        date_prefix = self._build_module_date_prefix(suffix)
+        storage_dir = settings.module_storage_absolute_dir / date_prefix
         storage_dir.mkdir(parents=True, exist_ok=True)
         target = storage_dir / stored_filename
         target.write_bytes(content)
-        relative_path = settings.module_storage_relative_dir / stored_filename
+        relative_path = settings.module_storage_relative_dir / date_prefix / stored_filename
         return StoredModuleFile(
             file_path=relative_path.as_posix(),
             original_filename=original_filename,
@@ -70,11 +72,9 @@ class LocalStorageClient:
         )
 
     async def delete_module(self, relative_path: str) -> None:
-        settings = get_settings()
-        path = settings.storage_absolute_dir / Path(relative_path)
         try:
-            path.relative_to(settings.storage_absolute_dir)
-        except ValueError:
+            path = self.resolve_module_path(relative_path)
+        except BadRequestError:
             return
         if path.exists() and path.is_file():
             path.unlink()
@@ -82,9 +82,10 @@ class LocalStorageClient:
     @staticmethod
     def resolve_module_path(relative_path: str) -> Path:
         settings = get_settings()
-        path = settings.storage_absolute_dir / Path(relative_path)
+        storage_root = settings.storage_absolute_dir.resolve()
+        path = (storage_root / Path(relative_path)).resolve(strict=False)
         try:
-            path.relative_to(settings.storage_absolute_dir)
+            path.relative_to(storage_root)
         except ValueError as exc:
             raise BadRequestError("Path file modul tidak valid.") from exc
         return path
@@ -110,3 +111,9 @@ class LocalStorageClient:
         while "--" in slug:
             slug = slug.replace("--", "-")
         return slug
+
+    @staticmethod
+    def _build_module_date_prefix(suffix: str, now: datetime | None = None) -> Path:
+        current = now or datetime.now(UTC)
+        folder = suffix.lstrip(".") or "files"
+        return Path(folder) / current.strftime("%Y") / current.strftime("%m")

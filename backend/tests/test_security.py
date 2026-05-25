@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from app.core.security import PASSWORD_ROUNDS, hash_password, verify_password
+from app.core.config import get_settings
+from app.core.security import PASSWORD_ROUNDS, create_access_token, decode_access_token, hash_password, verify_password
 
 
 def test_hash_password_returns_bcrypt_hash_with_cost_10() -> None:
@@ -25,3 +26,15 @@ def test_verify_password_rejects_legacy_pbkdf2_hash() -> None:
 
 def test_verify_password_rejects_invalid_hash_format() -> None:
     assert verify_password("super-secret", "not-a-valid-hash") is False
+
+
+def test_create_access_token_includes_revocation_identifier(monkeypatch) -> None:
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-secret-key-with-more-than-32-bytes")
+    get_settings.cache_clear()
+    token = create_access_token("123", extra_claims={"role": "student"})
+    payload = decode_access_token(token)
+
+    assert payload["sub"] == "123"
+    assert payload["jti"]
+    assert payload["role"] == "student"
+    get_settings.cache_clear()

@@ -7,9 +7,9 @@ from zipfile import ZipFile
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.api.routes import modules as modules_route
 from app.api.routes.deps import get_mvp_service
 from app.core.constants import UserRole
-from app.core.exceptions import BadRequestError
 from app.core.rbac import CurrentUser, get_current_user
 from app.main import app
 
@@ -27,13 +27,43 @@ class StubService:
         return {
             "id": 1,
             **values,
-            "file_path": "modules/modul-ipa-demo.pdf",
-            "original_filename": "modul-ipa.pdf",
-            "stored_filename": "modul-ipa-demo.pdf",
+            "file_path": f"modules/{kwargs['filename'].rsplit('.', 1)[-1].lower()}/2026/05/{kwargs['filename']}",
+            "original_filename": kwargs["filename"],
+            "stored_filename": kwargs["filename"],
             "file_size": 1024,
-            "mime_type": "application/pdf",
-            "file_url": "/static/modules/modul-ipa-demo.pdf",
+            "mime_type": kwargs["content_type"],
+            "file_url": f"/static/modules/{kwargs['filename'].rsplit('.', 1)[-1].lower()}/2026/05/{kwargs['filename']}",
             "status": "published",
+            "processing_status": "pending",
+            "processing_error": None,
+            "processed_at": None,
+            "chunk_count": 0,
+        }
+
+    async def update_teacher_module(self, current_user, module_id, values, **kwargs):
+        self.calls["update_teacher_module"] = {
+            "current_user": current_user,
+            "module_id": module_id,
+            "values": values,
+            **kwargs,
+        }
+        filename = kwargs.get("filename") or "modul-ipa.pdf"
+        content_type = kwargs.get("content_type") or "application/pdf"
+        extension = filename.rsplit(".", 1)[-1].lower()
+        return {
+            "id": module_id,
+            **values,
+            "file_path": f"modules/{extension}/2026/05/{filename}",
+            "original_filename": filename,
+            "stored_filename": filename,
+            "file_size": 1024,
+            "mime_type": content_type,
+            "file_url": f"/static/modules/{extension}/2026/05/{filename}",
+            "status": "published",
+            "processing_status": "pending" if kwargs.get("filename") else "processed",
+            "processing_error": None,
+            "processed_at": None if kwargs.get("filename") else "2026-05-26T00:00:00+00:00",
+            "chunk_count": 0 if kwargs.get("filename") else 3,
         }
 
     async def get_admin_module(self, module_id):
@@ -41,13 +71,17 @@ class StubService:
         return {
             "id": module_id,
             "title": "Modul IPA",
-            "file_path": "modules/modul-ipa-demo.pdf",
+            "file_path": "modules/pdf/2026/05/modul-ipa-demo.pdf",
             "original_filename": "modul-ipa.pdf",
             "stored_filename": "modul-ipa-demo.pdf",
             "file_size": 1024,
             "mime_type": "application/pdf",
-            "file_url": "/static/modules/modul-ipa-demo.pdf",
+            "file_url": "/static/modules/pdf/2026/05/modul-ipa-demo.pdf",
             "status": "published",
+            "processing_status": "processed",
+            "processing_error": None,
+            "processed_at": "2026-05-26T00:00:00+00:00",
+            "chunk_count": 2,
         }
 
     async def import_students_from_csv(self, csv_bytes, *, actor, dry_run):
@@ -70,17 +104,14 @@ class StubService:
         self.calls["process_module"] = {"module_id": module_id, "force_reindex": force_reindex}
         return {"processed_chunks": 3, "module_id": str(module_id)}
 
-    async def create_chat_message(self, current_user, session_id, message, *, attachment=None, request_path=None):
-        if attachment is not None and not str(attachment["filename"]).lower().endswith(".pdf"):
-            raise BadRequestError("Lampiran chat siswa hanya mendukung file PDF.")
+    async def create_chat_message(self, current_user, session_id, message, *, request_path=None):
         self.calls["create_chat_message"] = {
             "current_user": current_user,
             "session_id": session_id,
             "message": message,
-            "attachment": attachment,
             "request_path": request_path,
         }
-        return {"session_id": str(session_id), "message": message, "attachment_used": attachment is not None}
+        return {"session_id": str(session_id), "message": message}
 
 
 def override_user(role: UserRole) -> CurrentUser:
@@ -126,6 +157,8 @@ async def test_teacher_module_upload_accepts_multipart_payload() -> None:
     assert stub.calls["create_module_for_teacher"]["values"]["title"] == "Modul IPA"
     assert body["data"]["mime_type"] == "application/pdf"
     assert body["data"]["status"] == "published"
+    assert body["data"]["processing_status"] == "pending"
+    assert body["data"]["chunk_count"] == 0
 
 
 @pytest.mark.anyio
@@ -159,7 +192,94 @@ async def test_teacher_module_upload_accepts_docx_payload() -> None:
     app.dependency_overrides.clear()
 
     assert response.status_code == 200
+    body = response.json()
+    assert body["data"]["mime_type"] == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     assert stub.calls["create_module_for_teacher"]["filename"] == "modul.docx"
+    assert body["data"]["processing_status"] == "pending"
+
+
+@pytest.mark.anyio
+async def test_teacher_module_upload_accepts_pptx_payload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    payload = {
+        "payload": (
+            None,
+            json.dumps(
+                {
+                    "title": "Modul Presentasi",
+                    "description": "Bab 3",
+                    "class_id": 1,
+                    "subject_id": 2,
+                }
+            ),
+        ),
+        "file": (
+            "modul.pptx",
+            build_pptx_bytes(["Slide 1", "Slide 2"]),
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ),
+    }
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/teacher/modules", files=payload)
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["data"]["mime_type"] == "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    assert stub.calls["create_module_for_teacher"]["filename"] == "modul.pptx"
+    assert body["data"]["processing_status"] == "pending"
+
+
+@pytest.mark.anyio
+async def test_teacher_module_update_accepts_docx_and_reprocesses() -> None:
+    background_calls: list[tuple[int, bool]] = []
+
+    class FakeMvpService(StubService):
+        @staticmethod
+        async def process_module_background(module_id: int, force_reindex: bool = False) -> None:
+            background_calls.append((module_id, force_reindex))
+
+    stub = FakeMvpService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+    original_mvp_service = modules_route.MvpService
+    modules_route.MvpService = FakeMvpService
+
+    payload = {
+        "payload": (
+            None,
+            json.dumps(
+                {
+                    "title": "Modul Bahasa Revisi",
+                    "description": "Revisi",
+                }
+            ),
+        ),
+        "file": (
+            "modul-revisi.docx",
+            build_docx_bytes("Isi modul DOCX revisi"),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+    }
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.put("/api/teacher/modules/7", files=payload)
+    finally:
+        modules_route.MvpService = original_mvp_service
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["update_teacher_module"]["module_id"] == 7
+    assert stub.calls["update_teacher_module"]["filename"] == "modul-revisi.docx"
+    assert response.json()["data"]["mime_type"] == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    assert response.json()["data"]["processing_status"] == "pending"
+    assert background_calls == [(7, True)]
 
 
 @pytest.mark.anyio
@@ -176,7 +296,9 @@ async def test_admin_module_detail_returns_metadata() -> None:
 
     assert response.status_code == 200
     assert stub.calls["get_admin_module"]["module_id"] == module_id
-    assert response.json()["data"]["file_url"] == "/static/modules/modul-ipa-demo.pdf"
+    assert response.json()["data"]["file_url"] == "/static/modules/pdf/2026/05/modul-ipa-demo.pdf"
+    assert response.json()["data"]["processing_status"] == "processed"
+    assert response.json()["data"]["chunk_count"] == 2
 
 
 @pytest.mark.anyio
@@ -314,6 +436,38 @@ def build_docx_bytes(text: str) -> bytes:
     return buffer.getvalue()
 
 
+def build_pptx_bytes(slides: list[str]) -> bytes:
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "[Content_Types].xml",
+            (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                '<Default Extension="xml" ContentType="application/xml"/>'
+                '<Override PartName="/ppt/presentation.xml" '
+                'ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>'
+                + "".join(
+                    f'<Override PartName="/ppt/slides/slide{index}.xml" '
+                    'ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'
+                    for index, _slide in enumerate(slides, start=1)
+                )
+                + "</Types>"
+            ),
+        )
+        for index, slide in enumerate(slides, start=1):
+            archive.writestr(
+                f"ppt/slides/slide{index}.xml",
+                f"""<?xml version="1.0" encoding="UTF-8"?>
+                <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+                       xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+                  <p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>{slide}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>
+                </p:sld>""",
+            )
+    return buffer.getvalue()
+
+
 def build_xlsx_bytes(rows: list[list[str]]) -> bytes:
     buffer = BytesIO()
     with ZipFile(buffer, "w") as archive:
@@ -387,18 +541,17 @@ async def test_student_chat_message_accepts_message_only() -> None:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             f"/api/student/chat-sessions/{session_id}/messages",
-            files={"message": (None, "Jelaskan fotosintesis")},
+            json={"message": "Jelaskan fotosintesis"},
         )
 
     app.dependency_overrides.clear()
 
     assert response.status_code == 200
     assert stub.calls["create_chat_message"]["message"] == "Jelaskan fotosintesis"
-    assert stub.calls["create_chat_message"]["attachment"] is None
 
 
 @pytest.mark.anyio
-async def test_student_chat_message_accepts_pdf_only() -> None:
+async def test_student_chat_message_rejects_pdf_only() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
     app.dependency_overrides[get_mvp_service] = lambda: stub
@@ -412,13 +565,12 @@ async def test_student_chat_message_accepts_pdf_only() -> None:
 
     app.dependency_overrides.clear()
 
-    assert response.status_code == 200
-    assert stub.calls["create_chat_message"]["message"] == ""
-    assert stub.calls["create_chat_message"]["attachment"]["filename"] == "lampiran.pdf"
+    assert response.status_code == 422
+    assert "create_chat_message" not in stub.calls
 
 
 @pytest.mark.anyio
-async def test_student_chat_message_accepts_message_and_pdf() -> None:
+async def test_student_chat_message_rejects_message_and_pdf() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
     app.dependency_overrides[get_mvp_service] = lambda: stub
@@ -435,9 +587,8 @@ async def test_student_chat_message_accepts_message_and_pdf() -> None:
 
     app.dependency_overrides.clear()
 
-    assert response.status_code == 200
-    assert stub.calls["create_chat_message"]["message"] == "Ringkas file ini"
-    assert stub.calls["create_chat_message"]["attachment"]["filename"] == "lampiran.pdf"
+    assert response.status_code == 422
+    assert "create_chat_message" not in stub.calls
 
 
 @pytest.mark.anyio
@@ -448,7 +599,7 @@ async def test_student_chat_message_rejects_empty_payload() -> None:
     session_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.post(f"/api/student/chat-sessions/{session_id}/messages", files={})
+        response = await client.post(f"/api/student/chat-sessions/{session_id}/messages", json={"message": ""})
 
     app.dependency_overrides.clear()
 
@@ -471,5 +622,5 @@ async def test_student_chat_message_rejects_non_pdf_attachment() -> None:
 
     app.dependency_overrides.clear()
 
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "BAD_REQUEST"
+    assert response.status_code == 422
+    assert "create_chat_message" not in stub.calls

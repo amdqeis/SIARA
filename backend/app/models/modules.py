@@ -1,14 +1,15 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.constants import ModuleStatus
+from app.core.constants import ModuleProcessingStatus, ModuleStatus
 from app.db.base import Base
 from app.db.enums import values_enum
-from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
+from app.db.mixins import IntegerPrimaryKeyMixin, SoftDeleteMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.classes import SchoolClass
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
     from app.models.teachers import Teacher
 
 
-class LearningModule(IntegerPrimaryKeyMixin, TimestampMixin, Base):
+class LearningModule(IntegerPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "modules"
 
     teacher_id: Mapped[int] = mapped_column(
@@ -51,6 +52,21 @@ class LearningModule(IntegerPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
         default=ModuleStatus.PUBLISHED,
         server_default=ModuleStatus.PUBLISHED.value,
+    )
+    processing_status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=ModuleProcessingStatus.PENDING.value,
+        server_default=ModuleProcessingStatus.PENDING.value,
+        index=True,
+    )
+    processing_error: Mapped[str | None] = mapped_column(Text)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    chunk_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
     )
     teacher: Mapped[Teacher] = relationship("Teacher", back_populates="modules")
     subject: Mapped[Subject] = relationship("Subject", back_populates="modules")

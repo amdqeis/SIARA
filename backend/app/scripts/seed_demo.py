@@ -93,6 +93,13 @@ def _ensure_seed_module_files(blueprint: SeedBlueprint) -> None:
         absolute_path.write_bytes(_build_seed_pdf_bytes(row["title"], row.get("description")))
 
 
+def _clear_demo_modules(blueprint: SeedBlueprint) -> SeedBlueprint:
+    demo_blueprint = dict(blueprint)
+    demo_blueprint["modules"] = []
+    demo_blueprint["module_chunks"] = []
+    return demo_blueprint
+
+
 async def reset_database() -> None:
     engine = _get_engine()
 
@@ -185,7 +192,7 @@ SEED_STEPS: tuple[SeedStep, ...] = (
 
 async def seed_demo() -> None:
     _ensure_non_production_seed()
-    blueprint = build_seed_blueprint()
+    blueprint = _clear_demo_modules(build_seed_blueprint())
     _ensure_seed_module_files(blueprint)
 
     await reset_database()

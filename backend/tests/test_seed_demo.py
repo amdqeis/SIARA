@@ -1,14 +1,15 @@
 from __future__ import annotations
 
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
 
-from app.core.constants import ExportType, MessageSenderType, ModuleStatus, UserRole
+from app.core.constants import ExportType, MessageSenderType, ModuleProcessingStatus, ModuleStatus, UserRole
 from app.core.exceptions import BadRequestError
 from app.core.security import hash_password, verify_password
 from app.scripts.seed_data import DEMO_CREDENTIALS, build_seed_blueprint
-from app.scripts.seed_demo import _ensure_non_production_seed, reset_database, seed_demo
+from app.scripts.seed_demo import _clear_demo_modules, _ensure_non_production_seed, reset_database, seed_demo
 
 
 def test_seed_blueprint_covers_expected_record_counts() -> None:
@@ -77,12 +78,19 @@ def test_seed_blueprint_relations_and_constraints_are_coherent() -> None:
         assert row["teacher_id"] in teacher_ids
         assert row["class_id"] in class_ids
         assert row["subject_id"] in subject_ids
-        assert row["file_path"].startswith("modules/")
+        assert row["file_path"].startswith("modules/pdf/")
         assert row["original_filename"].endswith(".pdf")
         assert row["stored_filename"].endswith(".pdf")
         assert row["file_size"] > 0
         assert row["mime_type"] == "application/pdf"
         assert row["status"] in {ModuleStatus.PUBLISHED, ModuleStatus.ARCHIVED}
+        assert row["processing_status"] in {
+            ModuleProcessingStatus.PENDING.value,
+            ModuleProcessingStatus.PROCESSED.value,
+        }
+        assert row["chunk_count"] >= 0
+        if row["processing_status"] == ModuleProcessingStatus.PROCESSED.value:
+            assert isinstance(row["processed_at"], datetime)
         assert (row["teacher_id"], row["class_id"], row["subject_id"]) in {
             (assignment["teacher_id"], assignment["class_id"], assignment["subject_id"])
             for assignment in blueprint["teaching_assignments"]
@@ -146,6 +154,17 @@ def test_seed_blueprint_uses_non_versioned_api_paths() -> None:
     assert blueprint["moderation_violations"][0]["path"] == "/api/moderation/check"
 
 
+def test_clear_demo_modules_empties_modules_and_chunks_only() -> None:
+    blueprint = build_seed_blueprint()
+
+    cleared = _clear_demo_modules(blueprint)
+
+    assert len(cleared["modules"]) == 0
+    assert len(cleared["module_chunks"]) == 0
+    assert len(cleared["users"]) == len(blueprint["users"])
+    assert len(cleared["teachers"]) == len(blueprint["teachers"])
+
+
 def test_seed_demo_blocks_production_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "app.scripts.seed_demo.get_settings",
@@ -205,7 +224,7 @@ async def test_seed_demo_resets_schema_then_runs_seed_steps_in_order(
         call_order.append("create_all")
 
     async def fake_seed_users_and_profiles(session, blueprint) -> None:
-        assert blueprint == {"users": [{"id": "demo"}]}
+        assert blueprint == {"users": [{"id": "demo"}], "modules": [], "module_chunks": []}
         call_order.append("seed_users_and_profiles")
 
     async def fake_seed_academic_structure(session, blueprint) -> None:

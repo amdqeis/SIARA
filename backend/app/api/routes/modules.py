@@ -2,17 +2,27 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, UploadFile
 
 from app.api.routes.deps import get_mvp_service
 from app.common.responses import SuccessResponse
 from app.core.constants import ModuleStatus, UserRole
+from app.core.exceptions import BadRequestError
 from app.core.rbac import CurrentUser, require_roles
 from app.schemas.modules import ModuleCreatePayload, ModuleUpdate
 from app.services.mvp import MvpService
 
 router = APIRouter()
+
+
+ALLOWED_MODULE_EXTENSIONS = {".pdf", ".docx", ".pptx"}
+
+
+def _validate_module_upload_filename(filename: str | None) -> None:
+    if (Path(filename or "").suffix.lower()) not in ALLOWED_MODULE_EXTENSIONS:
+        raise BadRequestError("Upload modul hanya mendukung file PDF, DOCX, atau PPTX.")
 
 
 @router.get("/teacher/modules", response_model=SuccessResponse)
@@ -47,20 +57,25 @@ async def list_teacher_modules(
 
 @router.post("/teacher/modules", response_model=SuccessResponse)
 async def create_teacher_module(
+    background_tasks: BackgroundTasks,
     payload: str = Form(...),
     file: UploadFile = File(...),
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
+    _validate_module_upload_filename(file.filename)
     data = ModuleCreatePayload.model_validate(json.loads(payload))
+    module = await service.create_module_for_teacher(
+        current_user,
+        data.model_dump(),
+        filename=file.filename,
+        content=await file.read(),
+        content_type=file.content_type or "application/octet-stream",
+    )
+    if isinstance(service, MvpService):
+        background_tasks.add_task(MvpService.process_module_background, module["id"])
     return SuccessResponse(
-        data=await service.create_module_for_teacher(
-            current_user,
-            data.model_dump(),
-            filename=file.filename,
-            content=await file.read(),
-            content_type=file.content_type or "application/octet-stream",
-        )
+        data=module
     )
 
 
@@ -76,22 +91,26 @@ async def get_teacher_module(
 @router.put("/teacher/modules/{id}", response_model=SuccessResponse)
 async def update_teacher_module(
     id: int,
+    background_tasks: BackgroundTasks,
     payload: str = Form(...),
     file: UploadFile | None = File(default=None),
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
+    if file is not None:
+        _validate_module_upload_filename(file.filename)
     data = ModuleUpdate.model_validate(json.loads(payload))
-    return SuccessResponse(
-        data=await service.update_teacher_module(
-            current_user,
-            id,
-            data.model_dump(),
-            filename=file.filename if file is not None else None,
-            content=await file.read() if file is not None else None,
-            content_type=(file.content_type or "application/octet-stream") if file is not None else None,
-        )
+    module = await service.update_teacher_module(
+        current_user,
+        id,
+        data.model_dump(),
+        filename=file.filename if file is not None else None,
+        content=await file.read() if file is not None else None,
+        content_type=(file.content_type or "application/octet-stream") if file is not None else None,
     )
+    if file is not None and isinstance(service, MvpService):
+        background_tasks.add_task(MvpService.process_module_background, module["id"], True)
+    return SuccessResponse(data=module)
 
 
 @router.delete("/teacher/modules/{id}", response_model=SuccessResponse)

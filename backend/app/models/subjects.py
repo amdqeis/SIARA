@@ -6,7 +6,7 @@ from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.mixins import IntegerPrimaryKeyMixin, TimestampMixin
+from app.db.mixins import IntegerPrimaryKeyMixin, SoftDeleteMixin, TimestampMixin
 
 if TYPE_CHECKING:
     from app.models.chat import ChatSession
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from app.models.teaching_assignments import TeachingAssignment
 
 
-class Subject(IntegerPrimaryKeyMixin, TimestampMixin, Base):
+class Subject(IntegerPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "subjects"
 
     name: Mapped[str] = mapped_column(String(150), nullable=False, unique=True, index=True)
@@ -38,7 +38,7 @@ class Subject(IntegerPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
-class ClassSubject(IntegerPrimaryKeyMixin, TimestampMixin, Base):
+class ClassSubject(IntegerPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "class_subjects"
     __table_args__ = (UniqueConstraint("class_id", "subject_id", name="uq_class_subject"),)
 

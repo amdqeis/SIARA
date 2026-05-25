@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.responses import ErrorResponse, SuccessResponse
-from app.core.rbac import CurrentUser, get_current_user
+from app.core.rbac import CurrentUser, bearer_scheme, get_current_user
 from app.db.session import get_session
 from app.repositories.auth import AuthRepository
 from app.schemas.auth import AuthenticatedUser, LoginRequest, TokenResponse
@@ -22,8 +23,14 @@ async def login(
 
 
 @router.post("/logout", response_model=SuccessResponse)
-async def logout() -> SuccessResponse:
-    return SuccessResponse(data={"message": "Logout berhasil. Hapus token di client."})
+async def logout(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    current_user: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> SuccessResponse:
+    service = AuthService(AuthRepository(session))
+    await service.logout(credentials.credentials)
+    return SuccessResponse(data={"message": "Logout berhasil.", "user_id": current_user.id})
 
 
 @router.get("/me", response_model=AuthenticatedUser)

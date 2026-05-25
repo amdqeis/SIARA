@@ -1,9 +1,15 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
-from app.core.constants import ExportType, MessageSenderType, ModuleStatus, UserRole
+from app.core.constants import (
+    ExportType,
+    MessageSenderType,
+    ModuleProcessingStatus,
+    ModuleStatus,
+    UserRole,
+)
 
 DEMO_CREDENTIALS = {
     "admin": {"email": "admin@gmail.com", "password": "123123"},
@@ -362,13 +368,17 @@ SEED_BLUEPRINT: dict[str, list[dict[str, Any]]] = {
             "class_id": 2,
             "title": "Aljabar Dasar Kelas 7A",
             "description": "Modul pengantar aljabar untuk kelas 7A.",
-            "file_path": "modules/7a-aljabar-dasar.pdf",
+            "file_path": "modules/pdf/2026/05/7a-aljabar-dasar.pdf",
             "original_filename": "7a-aljabar-dasar.pdf",
             "stored_filename": "7a-aljabar-dasar.pdf",
             "file_size": 1048576,
             "mime_type": "application/pdf",
             "rejection_reason": None,
             "status": ModuleStatus.PUBLISHED,
+            "processing_status": ModuleProcessingStatus.PROCESSED.value,
+            "processing_error": None,
+            "processed_at": datetime(2026, 5, 24, 10, 0, tzinfo=UTC),
+            "chunk_count": 2,
         },
         {
             "id": 2,
@@ -377,13 +387,17 @@ SEED_BLUEPRINT: dict[str, list[dict[str, Any]]] = {
             "class_id": 2,
             "title": "Eksperimen IPA: Perubahan Wujud",
             "description": "Modul IPA dengan contoh eksperimen sederhana.",
-            "file_path": "modules/7a-ipa-perubahan-wujud.pdf",
+            "file_path": "modules/pdf/2026/05/7a-ipa-perubahan-wujud.pdf",
             "original_filename": "7a-ipa-perubahan-wujud.pdf",
             "stored_filename": "7a-ipa-perubahan-wujud.pdf",
             "file_size": 1064960,
             "mime_type": "application/pdf",
             "rejection_reason": None,
             "status": ModuleStatus.PUBLISHED,
+            "processing_status": ModuleProcessingStatus.PROCESSED.value,
+            "processing_error": None,
+            "processed_at": datetime(2026, 5, 24, 10, 5, tzinfo=UTC),
+            "chunk_count": 2,
         },
         {
             "id": 3,
@@ -392,13 +406,17 @@ SEED_BLUEPRINT: dict[str, list[dict[str, Any]]] = {
             "class_id": 3,
             "title": "Teks Deskripsi untuk 7B",
             "description": "Modul Bahasa Indonesia tentang teks deskripsi.",
-            "file_path": "modules/7b-teks-deskripsi.pdf",
+            "file_path": "modules/pdf/2026/05/7b-teks-deskripsi.pdf",
             "original_filename": "7b-teks-deskripsi.pdf",
             "stored_filename": "7b-teks-deskripsi.pdf",
             "file_size": 983040,
             "mime_type": "application/pdf",
             "rejection_reason": None,
             "status": ModuleStatus.PUBLISHED,
+            "processing_status": ModuleProcessingStatus.PROCESSED.value,
+            "processing_error": None,
+            "processed_at": datetime(2026, 5, 24, 10, 10, tzinfo=UTC),
+            "chunk_count": 2,
         },
         {
             "id": 4,
@@ -407,13 +425,17 @@ SEED_BLUEPRINT: dict[str, list[dict[str, Any]]] = {
             "class_id": 4,
             "title": "Latihan Ringkasan 8A",
             "description": "Modul lama yang diarsipkan setelah revisi kurikulum.",
-            "file_path": "modules/8a-ringkasan-arsip.pdf",
+            "file_path": "modules/pdf/2026/05/8a-ringkasan-arsip.pdf",
             "original_filename": "8a-ringkasan-arsip.pdf",
             "stored_filename": "8a-ringkasan-arsip.pdf",
             "file_size": 917504,
             "mime_type": "application/pdf",
             "rejection_reason": None,
             "status": ModuleStatus.ARCHIVED,
+            "processing_status": ModuleProcessingStatus.PENDING.value,
+            "processing_error": None,
+            "processed_at": None,
+            "chunk_count": 0,
         },
     ],
     "module_chunks": [

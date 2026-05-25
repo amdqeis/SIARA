@@ -1,6 +1,6 @@
 # Learning Arrafi Backend
 
-Backend ini adalah service FastAPI untuk aplikasi chatbot sekolah berbasis AI, mengikuti kebutuhan produk di [`../src/SRS.md`](../src/SRS.md). Implementasi saat ini sudah mencakup auth/RBAC, CRUD data sekolah utama, import siswa CSV, upload modul multipart yang langsung published dan auto-processed, chat/history/export, moderation logging, audit log, dan dashboard ringkas per role.
+Backend ini adalah service FastAPI untuk aplikasi chatbot sekolah berbasis AI, mengikuti kebutuhan produk di [`../src/SRS.md`](../src/SRS.md). Implementasi saat ini sudah mencakup auth/RBAC, CRUD data sekolah utama, import siswa CSV/XLSX, upload modul PDF/DOCX/PPTX multipart dengan processing background dan status processing, chat/history/export, moderation logging, audit log, dan dashboard ringkas per role.
 
 Per 21 Mei 2026, schema dev sudah direfaktor untuk memakai integer auto-increment sebagai ID utama lintas model. Penyimpanan file modul juga memakai local storage server, sedangkan database hanya menyimpan metadata file dan relasinya.
 
@@ -23,7 +23,7 @@ Endpoint aktif mencakup:
 - admin CRUD user/guru/siswa/kelas/mapel/tahun ajaran/assignment
 - import siswa CSV
 - upload, processing, archive, dan download modul
-- chat siswa, upload PDF ke chat, chat history, chat limit, export PDF
+- chat siswa text-only, chat history, chat limit, export PDF
 - moderation check dan daftar pelanggaran
 - audit log dan dashboard per role
 
@@ -49,9 +49,9 @@ Variable yang paling penting untuk backend saat deployment:
 - `JWT_SECRET_KEY`: wajib diganti dengan secret production yang kuat.
 - `CORS_ORIGINS`: daftar origin frontend dipisahkan koma.
 - `STORAGE_DIR`: root folder penyimpanan file backend.
-- `MODULE_STORAGE_DIR`: folder penyimpanan PDF modul. Harus berada di dalam `STORAGE_DIR`.
+- `MODULE_STORAGE_DIR`: folder penyimpanan file modul. Harus berada di dalam `STORAGE_DIR`.
 - `PUBLIC_FILE_BASE_URL`: prefix URL publik/static untuk preview file modul.
-- `MAX_MODULE_FILE_SIZE_MB`: batas ukuran upload PDF modul.
+- `MAX_MODULE_FILE_SIZE_MB`: batas ukuran upload file modul PDF/DOCX/PPTX.
 - `GEMINI_API_KEY`: wajib jika flow embedding/chat AI ingin aktif.
 - `VECTOR_PROVIDER`: saat ini default `pgvector`.
 
@@ -78,9 +78,9 @@ MAX_MODULE_FILE_SIZE_MB=20
 - Semua foreign key terkait juga sudah memakai integer.
 - Karena perubahan ini bersifat dev reset, jalankan ulang migration dari schema kosong bila sebelumnya masih memakai UUID.
 
-### Storage PDF modul
+### Storage file modul
 
-PDF modul tidak disimpan sebagai BLOB/BYTEA di PostgreSQL. File asli disimpan di disk server:
+File modul tidak disimpan sebagai BLOB/BYTEA di PostgreSQL. File asli disimpan di disk server:
 
 - development default: [`backend/storage/modules`](./storage/modules)
 - production example: `/var/www/app/learningarrafi/storage/modules`
@@ -93,7 +93,7 @@ Database tabel `modules` menyimpan metadata berikut:
 - `file_size`
 - `mime_type`
 
-`file_path` selalu disimpan relatif terhadap `STORAGE_DIR`, misalnya `modules/modul-ipa-abc123.pdf`. Path absolut server tidak disimpan ke database.
+`file_path` selalu disimpan relatif terhadap `STORAGE_DIR`, misalnya `modules/docx/2026/05/modul-ipa-abc123.docx`. Path absolut server tidak disimpan ke database.
 
 ## Database dan Migration
 
@@ -116,7 +116,7 @@ Catatan:
 - script ini melakukan hard reset schema ORM aplikasi dengan `drop_all/create_all` sebelum mengisi ulang data demo
 - gunakan hanya untuk environment dev/demo, bukan production
 - akun demo memakai email yang didefinisikan di `app/scripts/seed_data.py`
-- seed modul juga membuat file PDF demo minimal di folder storage agar endpoint download/static langsung bisa diuji
+- seed modul juga membuat file demo minimal di folder storage agar endpoint download/static langsung bisa diuji
 
 ## Deployment PostgreSQL + Vector
 
@@ -126,14 +126,14 @@ Bagian ini perlu diperhatikan karena backend memang disiapkan untuk PostgreSQL d
 
 - PostgreSQL adalah database yang diasumsikan untuk runtime production.
 - Migration awal menjalankan `CREATE EXTENSION IF NOT EXISTS vector` saat dialect adalah PostgreSQL.
-- Backend sudah menyimpan hasil embedding modul di kolom `module_chunks.embedding_values`.
-- Kolom `embedding_values` saat ini masih bertipe JSON, belum `VECTOR(n)` native pgvector.
-- Similarity search pgvector native belum aktif penuh; repository/vector search masih tahap readiness dan fallback.
+- Backend sudah menyimpan hasil embedding modul di kolom `module_chunks.embedding_values` dan `module_chunks.embedding_vector`.
+- Kolom `embedding_vector` memakai tipe native pgvector `VECTOR(768)`.
+- Retrieval chat memakai pgvector native bila embedding tersedia, dengan fallback keyword sederhana.
 
 Artinya:
 
 - deployment database tetap sebaiknya menyediakan extension `vector`
-- tetapi kegagalan search semantic saat ini bukan berarti extension rusak; fitur search native memang belum selesai di level aplikasi
+- tetapi fallback keyword masih tetap dibutuhkan saat embedding query/provider tidak tersedia
 
 ### Prasyarat database production
 
@@ -257,18 +257,15 @@ Setelah perbaikan ini, enum database yang diharapkan adalah lowercase:
 - `message_sender_type`: `student`, `ai`, `system`
 - `export_type`: `chat_history_pdf`
 
-#### Migration sukses tapi search vector belum terasa bekerja
+#### Migration sukses tapi retrieval semantic tidak terasa bekerja
 
-Ini expected untuk kondisi kode saat ini. Extension `vector` baru dipersiapkan, tetapi:
+Yang perlu dibedakan:
 
-- kolom embedding masih JSON
-- `GeminiEmbeddingClient.search()` masih `NotImplementedError`
-- retrieval semantic native pgvector belum dihubungkan penuh ke repository/query layer
+- extension `vector` hanya memastikan tipe/index pgvector tersedia di database
+- retrieval semantic tetap membutuhkan chunk modul yang sudah diproses dan embedding query berhasil dibuat
+- jika Gemini/API embedding tidak tersedia, backend masih memakai fallback keyword sederhana
 
-Jadi debugging untuk kasus ini harus dibedakan:
-
-- jika tujuan Anda hanya membuat backend boot dan migration sukses, deployment sudah siap
-- jika tujuan Anda adalah similarity search pgvector native, masih perlu implementasi aplikasi tambahan
+Jadi debugging perlu mengecek migration, isi `module_chunks.embedding_vector`, konfigurasi Gemini, dan log processing modul.
 
 #### Seed demo gagal di production
 
@@ -294,20 +291,20 @@ Urutan cek tercepat saat deployment PostgreSQL + vector bermasalah:
 4. Cek `/health` dan `/api/health`.
 5. Ingat bahwa pgvector native search belum fully implemented; jangan samakan readiness extension dengan readiness fitur semantic search.
 
-## Modul PDF API
+## Modul API
 
 Flow aktif untuk modul pembelajaran tetap berpusat di teacher workflow, dengan admin punya akses review dan processing.
 
 Endpoint yang tersedia:
 
 - `POST /api/teacher/modules`
-  Upload PDF modul via `multipart/form-data`, simpan file ke storage, simpan metadata ke DB, ekstrak teks, buat chunk, lalu proses embedding bila tersedia.
+  Upload file modul PDF, DOCX, atau PPTX via `multipart/form-data`, simpan file ke storage, simpan metadata ke DB, lalu kembalikan modul dengan `processing_status=pending` sebelum chunking berjalan async.
 - `GET /api/teacher/modules`
   Daftar modul milik guru.
 - `GET /api/teacher/modules/{id}`
   Detail metadata modul milik guru, termasuk `file_url`, `file_size`, `mime_type`, `original_filename`, dan `stored_filename`.
 - `PUT /api/teacher/modules/{id}`
-  Update metadata modul, dan opsional ganti file PDF. File lama baru dihapus setelah file baru tersimpan dan commit database sukses.
+  Update metadata modul, dan opsional ganti file PDF, DOCX, atau PPTX. File lama baru dihapus setelah file baru tersimpan dan commit database sukses.
 - `DELETE /api/teacher/modules/{id}`
   Hapus metadata modul dan file fisik secara aman.
 - `GET /api/admin/modules`
@@ -319,16 +316,27 @@ Endpoint yang tersedia:
 - `PATCH /api/admin/modules/{id}/archive`
   Arsipkan modul.
 - `GET /api/files/modules/{id}/download`
-  Download file PDF modul yang sudah lolos otorisasi.
+  Download file modul yang sudah lolos otorisasi.
 
-Preview/view file tersedia dari field `file_url`, contohnya `/static/modules/modul-ipa-abc123.pdf`. Jalur ini dimount oleh FastAPI dari `MODULE_STORAGE_DIR`.
+Preview/view file tersedia dari field `file_url`, contohnya `/static/modules/pptx/2026/05/modul-ipa-abc123.pptx`. Jalur ini dimount oleh FastAPI dari `MODULE_STORAGE_DIR`.
+
+Field status penting pada response modul:
+
+- `status`: status bisnis modul, tetap `published` atau `archived`
+- `processing_status`: `pending`, `processing`, `processed`, atau `failed`
+- `processing_error`: pesan error processing jika background task gagal
+- `processed_at`: timestamp saat chunking selesai
+- `chunk_count`: jumlah chunk yang sudah tersimpan
 
 ## Upload Validation
 
 Aturan upload modul:
 
-- hanya menerima file dengan extension `.pdf`
-- hanya menerima MIME type `application/pdf`
+- hanya menerima file dengan extension `.pdf`, `.docx`, atau `.pptx`
+- hanya menerima MIME type:
+  `application/pdf`,
+  `application/vnd.openxmlformats-officedocument.wordprocessingml.document`,
+  `application/vnd.openxmlformats-officedocument.presentationml.presentation`
 - ukuran file dibatasi oleh `MAX_MODULE_FILE_SIZE_MB`
 - nama file yang disimpan dibuat aman dan unik
 - folder storage dibuat otomatis bila belum ada
@@ -337,13 +345,14 @@ Aturan upload modul:
 Saat file modul baru diupload:
 
 1. backend memvalidasi file
-2. backend menyimpan file ke `MODULE_STORAGE_DIR`
+2. backend menyimpan file ke `MODULE_STORAGE_DIR/<format>/YYYY/MM/`
 3. backend menyimpan metadata ke tabel `modules`
-4. backend mengekstrak teks PDF sekali saat upload
-5. backend memecah teks menjadi chunk
-6. backend mencoba menyimpan embedding per chunk
+4. backend mengembalikan response upload dengan `processing_status=pending`
+5. backend menjadwalkan background processing
+6. background task mengubah status menjadi `processing`, mengekstrak teks, membuat chunk, lalu mencoba embedding per chunk
+7. jika chunking selesai, status menjadi `processed`; jika gagal, status menjadi `failed` dan `processing_error` terisi
 
-Saat siswa bertanya, backend memakai chunk yang sudah diproses dan tidak mengirim seluruh PDF ke AI tiap request.
+Saat siswa bertanya, backend hanya memakai chunk dari modul dengan `processing_status=processed` dan tidak mengirim seluruh file modul ke AI tiap request.
 
 ## Static Files, CORS, dan Nginx
 
@@ -360,7 +369,7 @@ location /static/modules/ {
 }
 ```
 
-## Cara Test Upload PDF
+## Cara Test Upload Modul
 
 Jalankan backend dari folder `backend`, lalu uji dengan `curl`:
 
@@ -371,13 +380,31 @@ curl -X POST http://127.0.0.1:8000/api/teacher/modules \
   -F "file=@/path/ke/modul.pdf;type=application/pdf"
 ```
 
+Contoh upload DOCX:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/teacher/modules \
+  -H "Authorization: Bearer <teacher_token>" \
+  -F 'payload={"title":"Modul Bahasa Bab 1","description":"Teks deskripsi","class_id":1,"subject_id":2}' \
+  -F "file=@/path/ke/modul.docx;type=application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+```
+
+Contoh upload PPTX:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/teacher/modules \
+  -H "Authorization: Bearer <teacher_token>" \
+  -F 'payload={"title":"Modul Presentasi IPA","description":"Perubahan wujud","class_id":1,"subject_id":3}' \
+  -F "file=@/path/ke/modul.pptx;type=application/vnd.openxmlformats-officedocument.presentationml.presentation"
+```
+
 Contoh update metadata + file:
 
 ```bash
 curl -X PUT http://127.0.0.1:8000/api/teacher/modules/1 \
   -H "Authorization: Bearer <teacher_token>" \
   -F 'payload={"title":"Modul Matematika Bab 1 Revisi","description":"Versi revisi"}' \
-  -F "file=@/path/ke/modul-revisi.pdf;type=application/pdf"
+  -F "file=@/path/ke/modul-revisi.docx;type=application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 ```
 
 Contoh download:
@@ -385,7 +412,7 @@ Contoh download:
 ```bash
 curl -L -H "Authorization: Bearer <admin_or_teacher_token>" \
   http://127.0.0.1:8000/api/files/modules/1/download \
-  -o modul-1.pdf
+  -o modul-1.bin
 ```
 
 Untuk Postman:
@@ -394,7 +421,7 @@ Untuk Postman:
 2. buka tab `Body`
 3. pilih `form-data`
 4. isi field `payload` sebagai text berisi JSON payload
-5. isi field `file` sebagai file dan pilih PDF
+5. isi field `file` sebagai file dan pilih PDF, DOCX, atau PPTX
 6. kirim dengan header `Authorization: Bearer <token>`
 
 ## Recovery Setelah Refactor ID
@@ -409,26 +436,11 @@ Jangan pakai alur ini untuk production yang perlu migrasi data lama tanpa reset.
 
 ## Peta Dokumentasi
 
-Dokumentasi backend dipecah menjadi beberapa file modular di [`docs/`](./docs):
-
-- [Backend Overview](./docs/backend-overview.md)
-  Gambaran arsitektur backend, runtime, toolchain, dan konfigurasi utama.
-- [Backend Request Flow](./docs/backend-request-flow.md)
-  Alur request dari FastAPI app ke router, schema, service, repository, model, dan database.
-- [Backend Layers](./docs/backend-layers.md)
-  Penjelasan per layer teknis di `app/`.
-- [Backend Domains](./docs/backend-domains.md)
-  Peta domain fitur backend beserta route yang sudah terdaftar.
-- [Backend Database](./docs/backend-database.md)
-  Penjelasan layer database, ORM, session, mixin, dan Alembic.
-- [Backend Integrations](./docs/backend-integrations.md)
-  Boundary untuk AI provider, vector search, dan storage.
-- [Database Model Review](./docs/database-model-review.md)
-  Review skema database terhadap SRS dan rekomendasi perbaikannya.
+Konteks implementasi backend dikonsolidasikan di [`docs/IMPLEMENTATION_CONTEXT.md`](./docs/IMPLEMENTATION_CONTEXT.md). Requirement produk tetap mengacu ke [`../src/SRS.md`](../src/SRS.md).
 
 ## Catatan Scope
 
 - Upload modul target kontraknya adalah multipart file. Metadata modul tetap di DB, file fisik disimpan via storage lokal.
-- Setelah guru upload modul, backend langsung menyimpan modul sebagai `published` dan memproses chunk/embedding dalam request yang sama.
-- Endpoint chat siswa mendukung lampiran PDF multipart; backend hanya mengekstrak teks dan memangkas konteks untuk efisiensi token.
-- Import siswa fase ini mendukung CSV, belum XLSX.
+- Setelah guru upload modul, backend langsung menyimpan modul sebagai `published` dan menjadwalkan processing chunk/embedding melalui background task internal.
+- Endpoint chat siswa text-only; upload file/PDF lewat chat ditolak.
+- Import siswa fase ini mendukung CSV dan XLSX.

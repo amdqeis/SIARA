@@ -4,6 +4,7 @@ Gemini API Token Usage Analysis: Teacher Module Upload & Processing
 Menganalisis penggunaan token untuk role guru yang upload modul dengan estimasi
 lengkap termasuk parsing, embedding, summarization, dan question generation.
 """
+# ruff: noqa
 
 import json
 import asyncio

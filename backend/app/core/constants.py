@@ -10,11 +10,15 @@ class UserRole(StrEnum):
 
 
 class ModuleStatus(StrEnum):
-    DRAFT = "draft"
-    PENDING_REVIEW = "pending_review"
     PUBLISHED = "published"
     ARCHIVED = "archived"
-    REJECTED = "rejected"
+
+
+class ModuleProcessingStatus(StrEnum):
+    PENDING = "pending"
+    PROCESSING = "processing"
+    PROCESSED = "processed"
+    FAILED = "failed"
 
 
 class MessageSenderType(StrEnum):

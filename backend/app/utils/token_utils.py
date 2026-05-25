@@ -10,7 +10,6 @@ Based on empirical testing:
 """
 
 import re
-from typing import Optional
 
 
 class TokenEstimator:
@@ -20,7 +19,7 @@ class TokenEstimator:
     TOKENS_PER_CHAR = 0.24  # Based on analysis: 379 tokens / ~1,600 chars = 0.237
     
     @staticmethod
-    def estimate_tokens(text: Optional[str]) -> int:
+    def estimate_tokens(text: str | None) -> int:
         """
         Estimate token count for given text.
         
@@ -41,7 +40,7 @@ class TokenEstimator:
         return estimated
     
     @staticmethod
-    def estimate_response_tokens(response_text: Optional[str], avg_words: int = 45) -> int:
+    def estimate_response_tokens(response_text: str | None, avg_words: int = 45) -> int:
         """
         Estimate tokens for response (output tokens).
         

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
@@ -15,18 +16,28 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.common.text_extraction import extract_text_from_bytes, extract_text_from_path, trim_context_text
+from app.common.text_extraction import extract_text_from_path
 from app.core.config import get_settings
-from app.core.constants import ExportType, MessageSenderType, MigrationMode, ModuleStatus, UserRole
+from app.core.constants import (
+    ExportType,
+    MessageSenderType,
+    MigrationMode,
+    ModuleProcessingStatus,
+    ModuleStatus,
+    UserRole,
+)
 from app.core.exceptions import (
     BadRequestError,
     ConflictError,
     ForbiddenError,
     NotFoundError,
     RateLimitError,
+    UpstreamServiceError,
+    UpstreamTimeoutError,
 )
 from app.core.rbac import CurrentUser
 from app.core.security import hash_password
+from app.db.session import get_session_factory
 from app.integrations.ai.client import GeminiAIClient
 from app.integrations.storage.client import LocalStorageClient
 from app.integrations.vector.client import GeminiEmbeddingClient
@@ -51,6 +62,9 @@ def row_to_dict(row: object) -> dict[str, Any]:
     return {column.name: getattr(row, column.name) for column in row.__table__.columns}
 
 
+logger = logging.getLogger(__name__)
+
+
 class MvpService:
     blocked_terms = {"anjing", "bangsat", "bodoh", "tolol"}
     injection_terms = {
@@ -66,10 +80,12 @@ class MvpService:
         self.session = session
         self.settings = get_settings()
         self.storage = LocalStorageClient()
-        self.chat_attachment_max_chars = 6000
 
     async def list_rows(self, model: type) -> list[dict[str, Any]]:
-        rows = (await self.session.scalars(select(model))).all()
+        stmt = select(model)
+        if hasattr(model, "deleted_at"):
+            stmt = stmt.where(model.deleted_at.is_(None))
+        rows = (await self.session.scalars(stmt)).all()
         return [row_to_dict(row) for row in rows]
 
     async def list_rows_paginated(
@@ -86,6 +102,9 @@ class MvpService:
     ) -> dict[str, Any]:
         stmt = select(model)
         count_stmt = select(func.count()).select_from(model)
+        if hasattr(model, "deleted_at"):
+            stmt = stmt.where(model.deleted_at.is_(None))
+            count_stmt = count_stmt.where(model.deleted_at.is_(None))
         if filters:
             stmt = stmt.where(*filters)
             count_stmt = count_stmt.where(*filters)
@@ -101,7 +120,7 @@ class MvpService:
 
     async def get_row(self, model: type, row_id: int) -> dict[str, Any]:
         row = await self.session.get(model, row_id)
-        if row is None:
+        if row is None or (hasattr(row, "deleted_at") and row.deleted_at is not None):
             raise NotFoundError("Data tidak ditemukan.")
         return row_to_dict(row)
 
@@ -114,7 +133,7 @@ class MvpService:
 
     async def update_row(self, model: type, row_id: int, values: dict[str, Any]) -> dict[str, Any]:
         row = await self.session.get(model, row_id)
-        if row is None:
+        if row is None or (hasattr(row, "deleted_at") and row.deleted_at is not None):
             raise NotFoundError("Data tidak ditemukan.")
         for key, value in values.items():
             if value is not None:
@@ -125,14 +144,21 @@ class MvpService:
 
     async def delete_row(self, model: type, row_id: int) -> dict[str, Any]:
         row = await self.session.get(model, row_id)
-        if row is None:
+        if row is None or (hasattr(row, "deleted_at") and row.deleted_at is not None):
             raise NotFoundError("Data tidak ditemukan.")
-        await self.session.delete(row)
+        if isinstance(row, User):
+            row.is_active = False
+        elif hasattr(row, "deleted_at"):
+            row.deleted_at = datetime.now(UTC)
+        else:
+            await self.session.delete(row)
         await self._commit()
         return {"deleted": True, "id": row_id}
 
     async def create_user(self, values: dict[str, Any], actor: CurrentUser | None = None) -> dict[str, Any]:
         values = values.copy()
+        if values.get("role") != UserRole.ADMIN:
+            raise BadRequestError("Gunakan endpoint teacher/student agar role dan profil tetap sinkron.")
         password = values.pop("password")
         values["email"] = values["email"].lower()
         values["password_hash"] = hash_password(password)
@@ -155,6 +181,8 @@ class MvpService:
         values = values.copy()
         if values.get("email") is not None:
             values["email"] = values["email"].lower()
+        if values.get("role") is not None and values["role"] != UserRole.ADMIN:
+            raise BadRequestError("Perubahan role ke teacher/student harus melalui profil terkait.")
         if values.get("password") is not None:
             values["password_hash"] = hash_password(values.pop("password"))
         else:
@@ -187,8 +215,18 @@ class MvpService:
         sort_by: str | None = None,
         sort_direction: str = "asc",
     ) -> dict[str, Any]:
-        stmt = select(Teacher).join(User, Teacher.user_id == User.id).options(selectinload(Teacher.user))
-        count_stmt = select(func.count()).select_from(Teacher).join(User, Teacher.user_id == User.id)
+        stmt = (
+            select(Teacher)
+            .join(User, Teacher.user_id == User.id)
+            .where(Teacher.deleted_at.is_(None))
+            .options(selectinload(Teacher.user))
+        )
+        count_stmt = (
+            select(func.count())
+            .select_from(Teacher)
+            .join(User, Teacher.user_id == User.id)
+            .where(Teacher.deleted_at.is_(None))
+        )
         if search:
             term = f"%{search}%"
             clause = or_(Teacher.nip.ilike(term), User.name.ilike(term), User.email.ilike(term))
@@ -223,7 +261,7 @@ class MvpService:
                 selectinload(Teacher.teaching_assignments).selectinload(TeachingAssignment.school_class),
             ],
         )
-        if teacher is None:
+        if teacher is None or teacher.deleted_at is not None:
             raise NotFoundError("Guru tidak ditemukan.")
         return self._serialize_teacher(teacher, include_detail=True)
 
@@ -263,7 +301,7 @@ class MvpService:
         actor: CurrentUser | None = None,
     ) -> dict[str, Any]:
         teacher = await self.session.get(Teacher, teacher_id, options=[selectinload(Teacher.user)])
-        if teacher is None:
+        if teacher is None or teacher.deleted_at is not None:
             raise NotFoundError("Guru tidak ditemukan.")
         for field in ("nip", "phone", "address"):
             if values.get(field) is not None:
@@ -288,7 +326,13 @@ class MvpService:
         return self._serialize_teacher(teacher)
 
     async def delete_teacher(self, teacher_id: int, actor: CurrentUser | None = None) -> dict[str, Any]:
-        data = await self.delete_row(Teacher, teacher_id)
+        teacher = await self.session.get(Teacher, teacher_id, options=[selectinload(Teacher.user)])
+        if teacher is None or teacher.deleted_at is not None:
+            raise NotFoundError("Guru tidak ditemukan.")
+        teacher.deleted_at = datetime.now(UTC)
+        teacher.user.is_active = False
+        await self._commit()
+        data = {"deleted": True, "id": teacher_id}
         await self._write_audit_log(
             user_id=actor.id if actor else None,
             action="DELETE_TEACHER",
@@ -310,9 +354,15 @@ class MvpService:
         stmt = (
             select(Student)
             .join(User, Student.user_id == User.id)
+            .where(Student.deleted_at.is_(None))
             .options(selectinload(Student.user), selectinload(Student.school_class))
         )
-        count_stmt = select(func.count()).select_from(Student).join(User, Student.user_id == User.id)
+        count_stmt = (
+            select(func.count())
+            .select_from(Student)
+            .join(User, Student.user_id == User.id)
+            .where(Student.deleted_at.is_(None))
+        )
         if search:
             term = f"%{search}%"
             clause = or_(Student.nis.ilike(term), User.name.ilike(term), User.email.ilike(term))
@@ -350,7 +400,7 @@ class MvpService:
                 selectinload(Student.chat_limits),
             ],
         )
-        if student is None:
+        if student is None or student.deleted_at is not None:
             raise NotFoundError("Siswa tidak ditemukan.")
         return self._serialize_student(student, include_detail=True)
 
@@ -394,7 +444,7 @@ class MvpService:
         actor: CurrentUser | None = None,
     ) -> dict[str, Any]:
         student = await self.session.get(Student, student_id, options=[selectinload(Student.user)])
-        if student is None:
+        if student is None or student.deleted_at is not None:
             raise NotFoundError("Siswa tidak ditemukan.")
         if values.get("class_id") is not None:
             await self._require_class(values["class_id"])
@@ -421,7 +471,13 @@ class MvpService:
         return self._serialize_student(student)
 
     async def delete_student(self, student_id: int, actor: CurrentUser | None = None) -> dict[str, Any]:
-        data = await self.delete_row(Student, student_id)
+        student = await self.session.get(Student, student_id, options=[selectinload(Student.user)])
+        if student is None or student.deleted_at is not None:
+            raise NotFoundError("Siswa tidak ditemukan.")
+        student.deleted_at = datetime.now(UTC)
+        student.user.is_active = False
+        await self._commit()
+        data = {"deleted": True, "id": student_id}
         await self._write_audit_log(
             user_id=actor.id if actor else None,
             action="DELETE_STUDENT",
@@ -604,6 +660,7 @@ class MvpService:
             values["teacher_id"],
             values["class_id"],
             values["subject_id"],
+            values.get("academic_year_id"),
         )
         data = await self.create_row(TeachingAssignment, values)
         await self._write_audit_log(
@@ -633,6 +690,8 @@ class MvpService:
             next_values["teacher_id"],
             next_values["class_id"],
             next_values["subject_id"],
+            next_values["academic_year_id"],
+            assignment_id=assignment_id,
         )
         data = await self.update_row(TeachingAssignment, assignment_id, values)
         await self._write_audit_log(
@@ -735,25 +794,44 @@ class MvpService:
                 file_size=stored_file.file_size,
                 mime_type=stored_file.mime_type,
                 status=ModuleStatus.PUBLISHED,
+                processing_status=ModuleProcessingStatus.PENDING.value,
+                processing_error=None,
+                processed_at=None,
+                chunk_count=0,
                 rejection_reason=None,
             )
             self.session.add(module)
-            await self.session.flush()
-            await self._process_module_entity(module, source_text=extract_text_from_bytes(filename, content))
             await self._commit()
             await self.session.refresh(module)
         except Exception:
             await self.session.rollback()
             await self.storage.delete_module(stored_file.file_path)
             raise
+        data = self._serialize_module(module)
         await self._write_audit_log(
             user_id=current_user.id,
             action="UPLOAD_MODULE",
             target_type="modules",
             target_id=module.id,
-            description=f"Upload dan proses modul {module.title}",
+            description=f"Upload modul {module.title}; processing dijalankan di background.",
         )
-        return self._serialize_module(module)
+        return data
+
+    @staticmethod
+    async def process_module_background(module_id: int, force_reindex: bool = False) -> None:
+        factory = get_session_factory()
+        async with factory() as session:
+            service = MvpService(session)
+            try:
+                await service.process_module(module_id, force_reindex=force_reindex)
+            except Exception as exc:
+                logger.exception(
+                    "Background processing modul gagal: module_id=%s force_reindex=%s error=%s",
+                    module_id,
+                    force_reindex,
+                    exc.__class__.__name__,
+                )
+                await session.rollback()
 
     async def get_teacher_module(self, current_user: CurrentUser, module_id: int) -> dict[str, Any]:
         module = await self._get_owned_module(current_user, module_id)
@@ -775,7 +853,6 @@ class MvpService:
     ) -> dict[str, Any]:
         module = await self._get_owned_module(current_user, module_id)
         old_file_path = module.file_path
-        extracted_text: str | None = None
         for field in ("title", "description"):
             if values.get(field) is not None:
                 setattr(module, field, values[field])
@@ -785,15 +862,16 @@ class MvpService:
         new_file = None
         if filename is not None and content is not None and content_type is not None:
             new_file = await self.storage.save_module(filename, content, content_type)
-            extracted_text = extract_text_from_bytes(filename, content)
             module.file_path = new_file.file_path
             module.original_filename = new_file.original_filename
             module.stored_filename = new_file.stored_filename
             module.file_size = new_file.file_size
             module.mime_type = new_file.mime_type
+            module.processing_status = ModuleProcessingStatus.PENDING.value
+            module.processing_error = None
+            module.processed_at = None
+            module.chunk_count = 0
         try:
-            if new_file is not None and module.status == ModuleStatus.PUBLISHED:
-                await self._process_module_entity(module, force_reindex=True, source_text=extracted_text)
             await self._commit()
             await self.session.refresh(module)
         except Exception:
@@ -803,18 +881,20 @@ class MvpService:
             raise
         if new_file is not None and old_file_path != new_file.file_path:
             await self.storage.delete_module(old_file_path)
+        data = self._serialize_module(module)
         await self._write_audit_log(
             user_id=current_user.id,
             action="UPDATE_MODULE",
             target_type="modules",
             target_id=module_id,
         )
-        return self._serialize_module(module)
+        return data
 
     async def delete_teacher_module(self, current_user: CurrentUser, module_id: int) -> dict[str, Any]:
         module = await self._get_owned_module(current_user, module_id)
         file_path = module.file_path
-        await self.session.delete(module)
+        module.deleted_at = datetime.now(UTC)
+        module.status = ModuleStatus.ARCHIVED
         await self._commit()
         if file_path:
             await self.storage.delete_module(file_path)
@@ -841,9 +921,36 @@ class MvpService:
 
     async def process_module(self, module_id: int, force_reindex: bool = False) -> dict[str, Any]:
         module = await self._require_module(module_id)
-        created = await self._process_module_entity(module, force_reindex=force_reindex)
-        await self._commit()
-        return {"processed_chunks": len(created), "module_id": module_id}
+        if not force_reindex and await self.session.scalar(
+            select(ModuleChunk.id).where(ModuleChunk.module_id == module.id)
+        ):
+            raise ConflictError("Modul sudah pernah diproses. Gunakan force_reindex.")
+        await self._update_module_processing_state(
+            module.id,
+            status=ModuleProcessingStatus.PROCESSING,
+            processing_error=None,
+            processed_at=None,
+            chunk_count=0 if force_reindex else module.chunk_count,
+        )
+        try:
+            created = await self._process_module_entity(module, force_reindex=force_reindex)
+            await self._update_module_processing_state(
+                module.id,
+                status=ModuleProcessingStatus.PROCESSED,
+                processing_error=None,
+                processed_at=datetime.now(UTC),
+                chunk_count=len(created),
+            )
+            return {"processed_chunks": len(created), "module_id": module_id}
+        except Exception as exc:
+            await self.session.rollback()
+            await self._update_module_processing_state(
+                module.id,
+                status=ModuleProcessingStatus.FAILED,
+                processing_error=self._processing_error_message(exc),
+                processed_at=None,
+            )
+            raise
 
     async def list_module_chunks(self, module_id: int) -> list[dict[str, Any]]:
         rows = (
@@ -911,12 +1018,11 @@ class MvpService:
         session_id: int,
         message: str,
         *,
-        attachment: dict[str, Any] | None = None,
         request_path: str = "/api/student/chat-sessions/{id}/messages",
     ) -> dict[str, Any]:
         normalized_message = message.strip()
-        if not normalized_message and attachment is None:
-            raise BadRequestError("Pesan wajib diisi atau lampirkan file PDF.")
+        if not normalized_message:
+            raise BadRequestError("Pesan wajib diisi.")
         student = await self._student_for_user(current_user.id)
         chat_session = await self.session.get(ChatSession, session_id)
         if chat_session is None or chat_session.student_id != student.id:
@@ -940,11 +1046,8 @@ class MvpService:
         contexts = await self._retrieve_context(
             chat_session.class_id,
             chat_session.subject_id,
-            normalized_message or "ringkasan file PDF siswa",
+            normalized_message,
         )
-        attachment_context = await self._build_attachment_context(attachment)
-        if attachment_context:
-            contexts = [*contexts, attachment_context]
         
         answer = None
         answer_tokens = 0
@@ -961,11 +1064,8 @@ class MvpService:
         user_message = ChatMessage(
             chat_session_id=session_id,
             sender_type=MessageSenderType.STUDENT,
-            message=normalized_message or "[PDF context uploaded]",
-            token_used=self._estimate_token_count(
-                normalized_message or attachment_context or "[PDF context uploaded]"
-            ),
-            token_used=None,  # Student message doesn't use tokens
+            message=normalized_message,
+            token_used=None,
         )
         ai_message = ChatMessage(
             chat_session_id=session_id,
@@ -985,7 +1085,6 @@ class MvpService:
             "question": row_to_dict(user_message),
             "answer": row_to_dict(ai_message),
             "context_count": len(contexts),
-            "attachment_used": attachment is not None,
         }
 
     async def get_my_chat_limit(self, current_user: CurrentUser) -> dict[str, Any]:
@@ -1270,44 +1369,52 @@ class MvpService:
         rows = (await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))).all()
         return {"items": [row_to_dict(row) for row in rows], "total": total, "page": page, "page_size": page_size}
 
-    async def authorize_module_download(self, current_user: CurrentUser, module_id: int) -> str:
+    async def authorize_module_download(self, current_user: CurrentUser, module_id: int) -> dict[str, str]:
         module = await self._require_module(module_id)
         if current_user.role == UserRole.ADMIN:
-            return module.file_path
+            return {"file_path": module.file_path, "mime_type": module.mime_type}
         if current_user.role == UserRole.TEACHER:
             teacher = await self._teacher_for_user(current_user.id)
             if module.teacher_id != teacher.id:
                 raise ForbiddenError("Guru hanya dapat mengunduh modul miliknya sendiri.")
-            return module.file_path
+            return {"file_path": module.file_path, "mime_type": module.mime_type}
         raise ForbiddenError("Siswa tidak memiliki akses unduh modul.")
 
     async def _student_for_user(self, user_id: int) -> Student:
-        student = await self.session.scalar(select(Student).where(Student.user_id == user_id))
+        student = await self.session.scalar(
+            select(Student)
+            .join(User, Student.user_id == User.id)
+            .where(Student.user_id == user_id, Student.deleted_at.is_(None), User.is_active.is_(True))
+        )
         if student is None:
             raise ForbiddenError("User bukan siswa aktif.")
         return student
 
     async def _teacher_for_user(self, user_id: int) -> Teacher:
-        teacher = await self.session.scalar(select(Teacher).where(Teacher.user_id == user_id))
+        teacher = await self.session.scalar(
+            select(Teacher)
+            .join(User, Teacher.user_id == User.id)
+            .where(Teacher.user_id == user_id, Teacher.deleted_at.is_(None), User.is_active.is_(True))
+        )
         if teacher is None:
             raise ForbiddenError("User bukan guru aktif.")
         return teacher
 
     async def _require_class(self, class_id: int) -> SchoolClass:
         school_class = await self.session.get(SchoolClass, class_id)
-        if school_class is None:
+        if school_class is None or school_class.deleted_at is not None:
             raise NotFoundError("Kelas tidak ditemukan.")
         return school_class
 
     async def _require_subject(self, subject_id: int) -> Subject:
         subject = await self.session.get(Subject, subject_id)
-        if subject is None:
+        if subject is None or subject.deleted_at is not None:
             raise NotFoundError("Mata pelajaran tidak ditemukan.")
         return subject
 
     async def _require_module(self, module_id: int) -> LearningModule:
         module = await self.session.get(LearningModule, module_id)
-        if module is None:
+        if module is None or module.deleted_at is not None:
             raise NotFoundError("Modul tidak ditemukan.")
         return module
 
@@ -1323,6 +1430,7 @@ class MvpService:
             select(ClassSubject.id).where(
                 ClassSubject.class_id == class_id,
                 ClassSubject.subject_id == subject_id,
+                ClassSubject.deleted_at.is_(None),
             )
         )
         if exists is None:
@@ -1333,11 +1441,32 @@ class MvpService:
         teacher_id: int,
         class_id: int,
         subject_id: int,
+        academic_year_id: int | None = None,
+        assignment_id: int | None = None,
     ) -> None:
         await self._ensure_subject_available(class_id, subject_id)
-        teacher = await self.session.get(Teacher, teacher_id)
+        teacher = await self.session.scalar(
+            select(Teacher)
+            .join(User, Teacher.user_id == User.id)
+            .where(Teacher.id == teacher_id, Teacher.deleted_at.is_(None), User.is_active.is_(True))
+        )
         if teacher is None:
             raise NotFoundError("Guru tidak ditemukan.")
+        if academic_year_id is not None:
+            duplicate_filters = [
+                TeachingAssignment.teacher_id == teacher_id,
+                TeachingAssignment.class_id == class_id,
+                TeachingAssignment.subject_id == subject_id,
+                TeachingAssignment.academic_year_id == academic_year_id,
+                TeachingAssignment.deleted_at.is_(None),
+            ]
+            if assignment_id is not None:
+                duplicate_filters.append(TeachingAssignment.id != assignment_id)
+            duplicate = await self.session.scalar(
+                select(TeachingAssignment.id).where(*duplicate_filters)
+            )
+            if duplicate is not None:
+                raise ConflictError("Assignment guru sudah ada untuk kelas, mapel, dan tahun ajaran ini.")
 
     async def _get_or_create_limit(self, student_id: int, limit_date: date) -> ChatLimit:
         limit = await self.session.scalar(
@@ -1365,29 +1494,31 @@ class MvpService:
         query_embedding: list[float] | None = None
         try:
             query_embedding = await GeminiEmbeddingClient().embed_text(query)
-        except BadRequestError:
+        except Exception:
             query_embedding = None
-        terms = [term for term in query.lower().split() if len(term) > 3][:5]
         filters = [
             LearningModule.class_id == class_id,
             LearningModule.subject_id == subject_id,
             LearningModule.status == ModuleStatus.PUBLISHED,
+            LearningModule.processing_status == ModuleProcessingStatus.PROCESSED.value,
+            LearningModule.deleted_at.is_(None),
         ]
         stmt = select(ModuleChunk).join(LearningModule, LearningModule.id == ModuleChunk.module_id)
+        if query_embedding:
+            rows = (
+                await self.session.scalars(
+                    stmt.where(*filters, ModuleChunk.embedding_vector.is_not(None))
+                    .order_by(ModuleChunk.embedding_vector.cosine_distance(query_embedding))
+                    .limit(5)
+                )
+            ).all()
+            if rows:
+                return [row.content for row in rows]
+
+        terms = [term for term in query.lower().split() if len(term) > 3][:5]
         if terms:
             stmt = stmt.where(or_(*[ModuleChunk.content.ilike(f"%{term}%") for term in terms]))
-        rows = (await self.session.scalars(stmt.where(*filters).limit(30))).all()
-        if query_embedding:
-            ranked_rows = [
-                (self._cosine_similarity(query_embedding, row.embedding_values), row)
-                for row in rows
-                if row.embedding_values
-            ]
-            ranked_rows = [item for item in ranked_rows if item[0] is not None]
-            if ranked_rows:
-                ranked_rows.sort(key=lambda item: item[0], reverse=True)
-                return [row.content for _, row in ranked_rows[:5]]
-        rows = rows[:5]
+        rows = (await self.session.scalars(stmt.where(*filters).limit(5))).all()
         return [row.content for row in rows]
 
     async def _generate_ai_answer(self, question: str, contexts: list[str]) -> tuple[str, int]:
@@ -1400,22 +1531,14 @@ class MvpService:
         from app.utils.token_utils import TokenEstimator
         
         try:
-            response = await GeminiAIClient().generate_answer(question, contexts)
-            
-            # Calculate token usage
-            question_tokens = TokenEstimator.estimate_tokens(question)
-            context_tokens = TokenEstimator.estimate_tokens("\n".join(contexts))
-            response_tokens = TokenEstimator.estimate_response_tokens(response)
-            
-            total_tokens = question_tokens + context_tokens + response_tokens
-            
-            logger.debug(
-                f"Token usage - Question: {question_tokens}, "
-                f"Context: {context_tokens}, Response: {response_tokens}, "
-                f"Total: {total_tokens}"
-            )
-            
-            return response, total_tokens
+            response = await GeminiAIClient().generate_answer_with_usage(question, contexts)
+            if response.usage.total_tokens is not None:
+                total_tokens = response.usage.total_tokens
+            else:
+                total_tokens = TokenEstimator.estimate_tokens(question)
+                total_tokens += TokenEstimator.estimate_tokens("\n".join(contexts))
+                total_tokens += TokenEstimator.estimate_response_tokens(response.text)
+            return response.text, total_tokens
             
         except BadRequestError:
             error_msg = "AI provider belum dikonfigurasi. Materi sudah ditemukan tetapi jawaban otomatis belum tersedia."
@@ -1471,11 +1594,13 @@ class MvpService:
         assignments = (
             await self.session.scalars(
                 select(TeachingAssignment).where(TeachingAssignment.teacher_id == teacher_id)
+                .where(TeachingAssignment.deleted_at.is_(None))
             )
         ).all()
         homeroom_classes = (
             await self.session.scalars(
                 select(SchoolClass).where(SchoolClass.homeroom_teacher_id == teacher_id)
+                .where(SchoolClass.deleted_at.is_(None))
             )
         ).all()
         scope: list[Any] = []
@@ -1499,7 +1624,7 @@ class MvpService:
         start_date: date | None = None,
         end_date: date | None = None,
     ) -> list[Any]:
-        filters = []
+        filters = [LearningModule.deleted_at.is_(None)]
         if student_id is not None:
             filters.append(ChatSession.student_id == student_id)
         if class_id is not None:
@@ -1846,6 +1971,10 @@ class MvpService:
     def _serialize_module(self, module: LearningModule) -> dict[str, Any]:
         data = row_to_dict(module)
         data["file_url"] = self.storage.build_public_url(module.file_path)
+        data["processing_status"] = module.processing_status
+        data["processing_error"] = module.processing_error
+        data["processed_at"] = module.processed_at.isoformat() if module.processed_at else None
+        data["chunk_count"] = module.chunk_count
         return data
 
     def _serialize_chat_session(self, chat_session: ChatSession) -> dict[str, Any]:
@@ -1868,8 +1997,13 @@ class MvpService:
             raise ConflictError("Hanya modul published yang dapat diproses untuk AI.")
         if force_reindex:
             await self.session.execute(delete(ModuleChunk).where(ModuleChunk.module_id == module.id))
-        elif await self.session.scalar(select(ModuleChunk.id).where(ModuleChunk.module_id == module.id)):
-            raise ConflictError("Modul sudah pernah diproses. Gunakan force_reindex.")
+            await self._update_module_processing_state(
+                module.id,
+                status=ModuleProcessingStatus.PROCESSING,
+                processing_error=None,
+                processed_at=None,
+                chunk_count=0,
+            )
 
         text = source_text if source_text is not None else extract_text_from_path(module.file_path)
         chunks = self._chunk_text(text)
@@ -1878,40 +2012,37 @@ class MvpService:
 
         embedding_client = GeminiEmbeddingClient()
         created: list[ModuleChunk] = []
+        batch_size = 10
         for page_number, content in enumerate(chunks, start=1):
             chunk = ModuleChunk(module_id=module.id, content=content, page_number=page_number)
             self.session.add(chunk)
             await self.session.flush()
             chunk.embedding_id = await embedding_client.index_chunk(chunk.id, content)
             try:
-                chunk.embedding_values = await embedding_client.embed_text(content)
-            except BadRequestError:
+                embedding = await embedding_client.embed_text(content)
+                chunk.embedding_values = embedding
+                chunk.embedding_vector = embedding
+            except (BadRequestError, UpstreamServiceError, UpstreamTimeoutError):
                 chunk.embedding_values = None
+                chunk.embedding_vector = None
             created.append(chunk)
-        return created
-
-    async def _build_attachment_context(self, attachment: dict[str, Any] | None) -> str | None:
-        if attachment is None:
-            return None
-
-        filename = str(attachment.get("filename") or "")
-        content = attachment.get("content")
-        if not isinstance(content, bytes):
-            raise BadRequestError("Lampiran file tidak valid.")
-        if Path(filename).suffix.lower() != ".pdf":
-            raise BadRequestError("Lampiran chat siswa hanya mendukung file PDF.")
-        if len(content) > self.settings.max_module_file_size_mb * 1024 * 1024:
-            raise BadRequestError(
-                f"Ukuran file melebihi batas {self.settings.max_module_file_size_mb} MB."
+            if len(created) % batch_size == 0:
+                await self._update_module_processing_state(
+                    module.id,
+                    status=ModuleProcessingStatus.PROCESSING,
+                    processing_error=None,
+                    processed_at=None,
+                    chunk_count=len(created),
+                )
+        if created:
+            await self._update_module_processing_state(
+                module.id,
+                status=ModuleProcessingStatus.PROCESSING,
+                processing_error=None,
+                processed_at=None,
+                chunk_count=len(created),
             )
-
-        extracted = trim_context_text(
-            extract_text_from_bytes(filename, content),
-            max_chars=self.chat_attachment_max_chars,
-        )
-        if not extracted:
-            raise BadRequestError("File PDF tidak memiliki teks yang dapat digunakan.")
-        return f"Konteks tambahan dari file PDF siswa:\n{extracted}"
+        return created
 
     @staticmethod
     def _chunk_text(text: str, chunk_size: int = 1200) -> list[str]:
@@ -1949,6 +2080,34 @@ class MvpService:
         except IntegrityError as exc:
             await self.session.rollback()
             raise ConflictError("Data konflik dengan constraint database.") from exc
+
+    async def _update_module_processing_state(
+        self,
+        module_id: int,
+        *,
+        status: ModuleProcessingStatus,
+        processing_error: str | None,
+        processed_at: datetime | None,
+        chunk_count: int | None = None,
+    ) -> None:
+        values: dict[str, Any] = {
+            "processing_status": status.value,
+            "processing_error": processing_error,
+            "processed_at": processed_at,
+        }
+        if chunk_count is not None:
+            values["chunk_count"] = chunk_count
+        await self.session.execute(
+            update(LearningModule).where(LearningModule.id == module_id).values(**values)
+        )
+        await self._commit()
+
+    @staticmethod
+    def _processing_error_message(exc: Exception) -> str:
+        message = str(exc).strip()
+        if message:
+            return message[:500]
+        return "Processing modul gagal."
 
     async def _write_audit_log(
         self,

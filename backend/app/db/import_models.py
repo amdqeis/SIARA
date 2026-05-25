@@ -10,6 +10,7 @@ import app.models.exports  # noqa: F401
 import app.models.moderation_violations  # noqa: F401
 import app.models.module_processing  # noqa: F401
 import app.models.modules  # noqa: F401
+import app.models.revoked_tokens  # noqa: F401
 import app.models.students  # noqa: F401
 import app.models.subjects  # noqa: F401
 import app.models.teachers  # noqa: F401

@@ -2,11 +2,13 @@
 Test untuk mengukur dan menganalisis penggunaan token API Gemini.
 Menghitung efisiensi biaya berdasarkan budget bulanan yang dialokasikan.
 """
+# ruff: noqa
 
 from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 from datetime import datetime
 from typing import Any
@@ -15,6 +17,11 @@ import pytest
 from app.integrations.ai.client import GeminiAIClient
 from app.core.config import get_settings
 from app.core.exceptions import BadRequestError, UpstreamServiceError
+
+pytestmark = pytest.mark.skipif(
+    os.getenv("RUN_LIVE_GEMINI_TESTS") != "1",
+    reason="Live Gemini token usage tests require RUN_LIVE_GEMINI_TESTS=1.",
+)
 
 # Test cases dengan berbagai skenario
 TEST_SCENARIOS = {

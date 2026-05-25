@@ -31,7 +31,7 @@ class Settings(BaseSettings):
 
     ai_provider: str = "stub"
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.1-flash"
     gemini_temperature: float = 0.3
     gemini_max_tokens: int = 2048
     gemini_embedding_model: str = "gemini-embedding-001"

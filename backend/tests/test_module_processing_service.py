@@ -1,0 +1,197 @@
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from app.core.constants import ModuleStatus
+from app.core.exceptions import BadRequestError, UpstreamTimeoutError
+from app.db import import_models as _import_models  # noqa: F401
+from app.models.module_processing import ModuleChunk
+from app.models.modules import LearningModule
+from app.services import mvp as mvp_module
+from app.services.mvp import MvpService
+
+
+class DummySession:
+    def __init__(self, *, scalar_result: Any = None) -> None:
+        self.scalar_result = scalar_result
+        self.commit_count = 0
+        self.rollback_count = 0
+        self.next_chunk_id = 1
+        self.updates: list[dict[str, Any]] = []
+        self.deletes: list[Any] = []
+
+    def add(self, obj: Any) -> None:
+        if isinstance(obj, ModuleChunk) and getattr(obj, "id", None) is None:
+            obj.id = self.next_chunk_id
+            self.next_chunk_id += 1
+
+    async def flush(self) -> None:
+        return None
+
+    async def scalar(self, statement) -> Any:
+        return self.scalar_result
+
+    async def execute(self, statement) -> None:
+        values = getattr(statement, "_values", None)
+        if values is not None:
+            parsed: dict[str, Any] = {}
+            for column, value in values.items():
+                key = getattr(column, "key", str(column))
+                parsed[key] = getattr(value, "value", value)
+            self.updates.append(parsed)
+            return None
+        self.deletes.append(statement)
+        return None
+
+    async def commit(self) -> None:
+        self.commit_count += 1
+
+    async def rollback(self) -> None:
+        self.rollback_count += 1
+
+
+def build_module(module_id: int = 1) -> LearningModule:
+    return LearningModule(
+        id=module_id,
+        teacher_id=1,
+        subject_id=2,
+        class_id=2,
+        title="Modul IPA",
+        description="Demo",
+        file_path="modules/pdf/2026/05/modul-ipa.pdf",
+        original_filename="modul-ipa.pdf",
+        stored_filename="modul-ipa.pdf",
+        file_size=1024,
+        mime_type="application/pdf",
+        status=ModuleStatus.PUBLISHED,
+        processing_status="pending",
+        processing_error=None,
+        processed_at=None,
+        chunk_count=0,
+    )
+
+
+@pytest.mark.anyio
+async def test_process_module_transitions_to_processed(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = DummySession()
+    service = MvpService(session)
+    module = build_module()
+
+    async def fake_require_module(module_id: int) -> LearningModule:
+        assert module_id == module.id
+        return module
+
+    async def fake_process_module_entity(
+        module_obj: LearningModule,
+        *,
+        force_reindex: bool = False,
+        source_text: str | None = None,
+    ) -> list[ModuleChunk]:
+        assert module_obj is module
+        assert force_reindex is False
+        return [
+            ModuleChunk(module_id=module.id, content="chunk 1", page_number=1),
+            ModuleChunk(module_id=module.id, content="chunk 2", page_number=2),
+        ]
+
+    monkeypatch.setattr(service, "_require_module", fake_require_module)
+    monkeypatch.setattr(service, "_process_module_entity", fake_process_module_entity)
+
+    result = await service.process_module(module.id)
+
+    assert result == {"processed_chunks": 2, "module_id": module.id}
+    assert session.updates[0]["processing_status"] == "processing"
+    assert session.updates[-1]["processing_status"] == "processed"
+    assert session.updates[-1]["chunk_count"] == 2
+
+
+@pytest.mark.anyio
+async def test_process_module_marks_failed_when_extraction_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = DummySession()
+    service = MvpService(session)
+    module = build_module()
+
+    async def fake_require_module(module_id: int) -> LearningModule:
+        return module
+
+    monkeypatch.setattr(service, "_require_module", fake_require_module)
+    monkeypatch.setattr(
+        mvp_module,
+        "extract_text_from_path",
+        lambda _path: (_ for _ in ()).throw(BadRequestError("File modul tidak memiliki teks yang dapat diproses.")),
+    )
+
+    with pytest.raises(BadRequestError, match="tidak memiliki teks"):
+        await service.process_module(module.id)
+
+    assert session.rollback_count == 1
+    assert session.updates[0]["processing_status"] == "processing"
+    assert session.updates[-1]["processing_status"] == "failed"
+    assert "tidak memiliki teks" in session.updates[-1]["processing_error"]
+
+
+@pytest.mark.anyio
+async def test_process_module_entity_keeps_chunks_when_embedding_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = DummySession()
+    service = MvpService(session)
+    module = build_module()
+
+    monkeypatch.setattr(
+        mvp_module,
+        "extract_text_from_path",
+        lambda _path: " ".join(f"kata{i}" for i in range(200)),
+    )
+
+    class FailingEmbeddingClient:
+        async def index_chunk(self, chunk_id: int, content: str) -> str:
+            return f"idx:{chunk_id}"
+
+        async def embed_text(self, content: str) -> list[float]:
+            raise UpstreamTimeoutError("Gemini embedding timeout.")
+
+    monkeypatch.setattr(mvp_module, "GeminiEmbeddingClient", FailingEmbeddingClient)
+
+    created = await service._process_module_entity(module)
+
+    assert created
+    assert all(chunk.embedding_id for chunk in created)
+    assert all(chunk.embedding_values is None for chunk in created)
+    assert all(chunk.embedding_vector is None for chunk in created)
+
+
+@pytest.mark.anyio
+async def test_process_module_entity_commits_progress_for_large_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = DummySession()
+    service = MvpService(session)
+    module = build_module()
+
+    monkeypatch.setattr(
+        mvp_module,
+        "extract_text_from_path",
+        lambda _path: " ".join("panjang" for _ in range(5000)),
+    )
+
+    class SuccessfulEmbeddingClient:
+        async def index_chunk(self, chunk_id: int, content: str) -> str:
+            return f"idx:{chunk_id}"
+
+        async def embed_text(self, content: str) -> list[float]:
+            return [0.1, 0.2, 0.3]
+
+    monkeypatch.setattr(mvp_module, "GeminiEmbeddingClient", SuccessfulEmbeddingClient)
+
+    created = await service._process_module_entity(module)
+
+    assert len(created) > 10
+    assert session.commit_count >= 2
+    progress_updates = [update for update in session.updates if update.get("processing_status") == "processing"]
+    assert progress_updates
+    assert progress_updates[-1]["chunk_count"] == len(created)
