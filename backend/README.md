@@ -111,12 +111,84 @@ Isi data demo setelah schema siap:
 uv run python -m app.scripts.seed_demo
 ```
 
+Isi data demo ringan tanpa modul/chat/log:
+
+```bash
+uv run python -m app.scripts.seed_demo_lite
+```
+
 Catatan:
 
 - script ini melakukan hard reset schema ORM aplikasi dengan `drop_all/create_all` sebelum mengisi ulang data demo
 - gunakan hanya untuk environment dev/demo, bukan production
 - akun demo memakai email yang didefinisikan di `app/scripts/seed_data.py`
 - seed modul juga membuat file demo minimal di folder storage agar endpoint download/static langsung bisa diuji
+- `seed_demo_lite` hanya mengisi admin, guru, siswa, serta academic year dan class minimum yang dibutuhkan foreign key; modul, chat, audit log, export log, dan moderation tetap kosong
+
+## Testing Coverage
+
+Ringkasan ini memetakan coverage test yang ada saat ini berdasarkan `tests/test_app.py`, `tests/test_route_contracts.py`, serta test service/integration spesifik lain seperti security, storage, dan module processing.
+
+### Sudah diuji dengan perilaku nyata atau semi-integration
+
+- Auth/security foundation:
+  - hashing bcrypt, validasi hash legacy, JWT claim `jti` di `tests/test_security.py`
+- App/runtime baseline:
+  - `GET /health`, `GET /api/health`, OpenAPI route registration, dan security scheme di `tests/test_app.py`
+- Moderation baseline:
+  - `POST /api/moderation/check` happy path di `tests/test_app.py`
+- Storage dan processing internals:
+  - local storage path safety, MIME/extension handling, nested storage path di `tests/test_storage_client.py`
+  - transisi status module processing, fallback saat embedding gagal, progress update chunking di `tests/test_module_processing_service.py`
+- AI integration helper:
+  - kontrak token usage Gemini di `tests/test_ai_usage_contract.py`
+  - live Gemini usage test tersedia tetapi opt-in lewat `RUN_LIVE_GEMINI_TESTS=1`
+- Seed/data bootstrap:
+  - blueprint penuh, guard non-production, reset schema, dan urutan seed step di `tests/test_seed_demo.py`
+  - blueprint dan flow seed lite di `tests/test_seed_demo_lite.py`
+
+### Baru diuji di level route contract dengan stub/dependency override
+
+- Modules/module processing:
+  - `POST /api/teacher/modules`
+  - `PUT /api/teacher/modules/{id}`
+  - `GET /api/admin/modules/{id}`
+  - `POST /api/admin/modules/{id}/process`
+- Master data admin:
+  - `POST /api/admin/students/import` untuk CSV dan XLSX
+- Student chat:
+  - `POST /api/student/chat-sessions/{id}/messages` untuk text-only request dan beberapa invalid payload case
+
+Test pada area ini memverifikasi wiring route, validasi payload, dan response contract, tetapi belum menjalankan flow penuh ke database, storage, background processing, atau AI provider.
+
+### Masih gap atau masih butuh integration test
+
+- Auth endpoint runtime:
+  - `POST /api/auth/login`
+  - `POST /api/auth/logout`
+  - `GET /api/auth/me`
+- Master data admin CRUD:
+  - users, teachers, students detail/update/delete, classes, subjects, academic years, teaching assignments
+- Modules/file access:
+  - `GET /api/teacher/modules`
+  - `GET /api/teacher/modules/{id}`
+  - `DELETE /api/teacher/modules/{id}`
+  - `GET /api/admin/modules`
+  - `PATCH /api/admin/modules/{id}/archive`
+  - `GET /api/admin/modules/{id}/chunks`
+  - `GET /api/files/modules/{id}/download`
+- Student flow lain:
+  - `GET /api/student/subjects`
+  - `GET /api/student/chat-sessions`
+  - `POST /api/student/chat-sessions`
+  - `GET /api/student/chat-sessions/{id}`
+  - `GET /api/student/chat-limit`
+- History/export/dashboard/audit:
+  - chat history per role, export PDF route, dashboard per role, audit log list, moderation violation list
+- Class migration:
+  - preview, execute, dan listing migration
+
+Prioritas integration test berikutnya yang paling tinggi adalah auth runtime, protected file download, upload modul sampai persistence nyata, dan student chat end-to-end terhadap data seed yang sesuai.
 
 ## Deployment PostgreSQL + Vector
 
