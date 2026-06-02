@@ -63,13 +63,7 @@
           </div>
         </div>
 
-        <div class="form-group">
-          <label class="form-label" for="modul-status">Status</label>
-          <select class="select" id="modul-status" v-model="form.status">
-            <option value="draft">Draft</option>
-            <option value="pending_review">Pending Review</option>
-          </select>
-        </div>
+
       </div>
       <div class="modal-footer">
         <button class="btn btn-outline" @click="$emit('close')">Batal</button>
@@ -102,7 +96,6 @@ const form = ref({
   description: '',
   class_name: '',
   subject: '',
-  status: 'draft',
   fileName: '',
   file_type: 'pdf',
   file_url: ''
@@ -120,7 +113,6 @@ onMounted(() => {
       description: props.editingModule.description || '',
       class_name: props.editingModule.class_name,
       subject: props.editingModule.subject,
-      status: props.editingModule.status,
       fileName: '',
       file_type: props.editingModule.file_type,
       file_url: props.editingModule.file_url

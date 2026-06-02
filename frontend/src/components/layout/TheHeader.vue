@@ -31,44 +31,6 @@
         />
       </div>
 
-      <!-- Notifications -->
-      <div class="header-notification" @click="toggleNotifications" ref="notifRef">
-        <button class="btn-icon notification-btn" id="btn-notification" aria-label="Notifikasi">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-            <path d="M13.73 21a2 2 0 01-3.46 0"/>
-          </svg>
-          <span v-if="authStore.unreadNotifications > 0" class="notification-badge">
-            {{ authStore.unreadNotifications }}
-          </span>
-        </button>
-
-        <!-- Notification Dropdown -->
-        <transition name="dropdown">
-          <div v-if="showNotifications" class="notification-dropdown">
-            <div class="notif-header">
-              <span class="notif-title">Notifikasi</span>
-              <button class="btn-ghost btn-sm" @click.stop="authStore.markAllRead">Tandai semua</button>
-            </div>
-            <div class="notif-list">
-              <div
-                v-for="notif in authStore.notifications"
-                :key="notif.id"
-                class="notif-item"
-                :class="{ unread: !notif.read }"
-                @click.stop="authStore.markNotificationRead(notif.id)"
-              >
-                <div class="notif-dot" v-if="!notif.read"></div>
-                <div class="notif-content">
-                  <p class="notif-text">{{ notif.text }}</p>
-                  <span class="notif-time">{{ notif.time }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </transition>
-      </div>
-
       <!-- User Avatar -->
       <router-link to="/guru/profil" class="header-avatar" id="btn-user-avatar" aria-label="Profil">
         <span class="avatar-text">{{ authStore.userInitials }}</span>
@@ -78,7 +40,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useLayoutStore } from '@/stores/layout'
@@ -87,28 +49,8 @@ const route = useRoute()
 const authStore = useAuthStore()
 const layoutStore = useLayoutStore()
 const searchQuery = ref('')
-const showNotifications = ref(false)
-const notifRef = ref(null)
 
 const pageTitle = computed(() => route.meta?.title || 'Dashboard Guru')
-
-function toggleNotifications() {
-  showNotifications.value = !showNotifications.value
-}
-
-function handleClickOutside(e) {
-  if (notifRef.value && !notifRef.value.contains(e.target)) {
-    showNotifications.value = false
-  }
-}
-
-onMounted(() => {
-  document.addEventListener('click', handleClickOutside)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('click', handleClickOutside)
-})
 </script>
 
 <style scoped>
@@ -199,120 +141,6 @@ onUnmounted(() => {
 
 .search-input::placeholder {
   color: var(--text-tertiary);
-}
-
-/* Notification */
-.header-notification {
-  position: relative;
-}
-
-.notification-btn {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-full);
-  color: var(--text-secondary);
-  transition: all var(--transition-fast);
-}
-
-.notification-btn:hover {
-  background: var(--color-gray-100);
-  color: var(--text-primary);
-}
-
-.notification-badge {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: var(--radius-full);
-  background: var(--color-error);
-  color: var(--text-inverse);
-  font-size: 10px;
-  font-weight: var(--font-weight-bold);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid var(--bg-primary);
-}
-
-/* Notification Dropdown */
-.notification-dropdown {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 340px;
-  background: var(--bg-primary);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xl);
-  border: 1px solid var(--color-gray-200);
-  z-index: var(--z-dropdown);
-  overflow: hidden;
-}
-
-.notif-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-gray-100);
-}
-
-.notif-title {
-  font-weight: var(--font-weight-semibold);
-  font-size: var(--font-size-base);
-}
-
-.notif-list {
-  max-height: 300px;
-  overflow-y: auto;
-}
-
-.notif-item {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  cursor: pointer;
-  transition: background var(--transition-fast);
-  border-bottom: 1px solid var(--color-gray-50);
-}
-
-.notif-item:hover {
-  background: var(--color-gray-50);
-}
-
-.notif-item.unread {
-  background: var(--color-primary-50);
-}
-
-.notif-dot {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: var(--color-primary-500);
-  margin-top: 6px;
-}
-
-.notif-content {
-  flex: 1;
-  min-width: 0;
-}
-
-.notif-text {
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  line-height: 1.4;
-}
-
-.notif-time {
-  font-size: var(--font-size-xs);
-  color: var(--text-tertiary);
-  margin-top: 2px;
-  display: block;
 }
 
 /* Avatar */

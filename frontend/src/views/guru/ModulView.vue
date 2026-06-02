@@ -28,12 +28,6 @@
         placeholder="Semua Mata Pelajaran"
         id="filter-mapel"
       />
-      <FilterDropdown
-        v-model="modulStore.filterStatus"
-        :options="statusOptions"
-        placeholder="Semua Status"
-        id="filter-status"
-      />
     </div>
 
     <!-- Table -->
@@ -45,7 +39,6 @@
               <th>Nama Modul</th>
               <th>Mata Pelajaran</th>
               <th>Kelas</th>
-              <th>Status</th>
               <th style="text-align: right">Aksi</th>
             </tr>
           </thead>
@@ -65,9 +58,6 @@
               <td>{{ mod.subject }}</td>
               <td>{{ mod.class_name }}</td>
               <td>
-                <StatusBadge :status="mod.status" />
-              </td>
-              <td>
                 <div class="action-buttons">
                   <button class="btn-icon btn-ghost" title="Download" @click="downloadModule(mod)">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -82,7 +72,7 @@
               </td>
             </tr>
             <tr v-if="modulStore.paginatedModules.length === 0">
-              <td colspan="5" class="empty-state">
+              <td colspan="4" class="empty-state">
                 <div class="empty-content">
                   <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--color-gray-300)" stroke-width="1.5"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="16" y2="10"/></svg>
                   <p>Belum ada modul yang ditemukan</p>
@@ -130,7 +120,6 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useModulStore } from '@/stores/modul'
-import StatusBadge from '@/components/shared/StatusBadge.vue'
 import PaginationBar from '@/components/shared/PaginationBar.vue'
 import FilterDropdown from '@/components/shared/FilterDropdown.vue'
 import ModulUploadModal from '@/components/modul/ModulUploadModal.vue'
@@ -151,13 +140,6 @@ const classOptions = computed(() =>
 const subjectOptions = computed(() =>
   modulStore.subjects.map(s => ({ value: s.name, label: s.name }))
 )
-
-const statusOptions = [
-  { value: 'published', label: 'Published' },
-  { value: 'draft', label: 'Draft' },
-  { value: 'pending_review', label: 'Pending Review' },
-  { value: 'archived', label: 'Archived' }
-]
 
 function editModule(mod) {
   editingModule.value = { ...mod }

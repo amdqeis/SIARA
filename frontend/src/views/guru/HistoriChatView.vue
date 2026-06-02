@@ -80,7 +80,6 @@
               <th>Class</th>
               <th>Topic/Subject</th>
               <th>Date & Time</th>
-              <th>Sentiment</th>
               <th style="text-align: center">Action</th>
             </tr>
           </thead>
@@ -102,9 +101,6 @@
                 </div>
               </td>
               <td>{{ chat.date }}</td>
-              <td>
-                <SentimentBadge :sentiment="chat.sentiment" />
-              </td>
               <td style="text-align: center">
                 <button class="btn btn-ghost btn-sm" @click="viewDetail(chat.id)" title="Lihat Detail">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -113,7 +109,7 @@
               </td>
             </tr>
             <tr v-if="historiStore.paginatedHistory.length === 0">
-              <td colspan="6" class="empty-state">
+              <td colspan="5" class="empty-state">
                 <div class="empty-content">
                   <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--color-gray-300)" stroke-width="1.5"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
                   <p>Belum ada histori chat yang ditemukan</p>
@@ -152,7 +148,6 @@
 <script setup>
 import { ref } from 'vue'
 import { useHistoriStore } from '@/stores/histori'
-import SentimentBadge from '@/components/histori/SentimentBadge.vue'
 import ChatDetailModal from '@/components/histori/ChatDetailModal.vue'
 import PaginationBar from '@/components/shared/PaginationBar.vue'
 
