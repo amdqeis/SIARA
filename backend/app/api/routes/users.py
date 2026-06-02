@@ -1,10 +1,17 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi.responses import FileResponse
 
 from app.api.routes.deps import get_mvp_service
 from app.common.responses import SuccessResponse
+from app.common.school_user_import import (
+    TEMPLATE_FILE_PATH,
+    TEMPLATE_FILENAME,
+    XLSX_MIME_TYPE,
+)
 from app.core.constants import UserRole
+from app.core.exceptions import BadRequestError, NotFoundError
 from app.core.rbac import CurrentUser, require_roles
 from app.models.users import User
 from app.schemas.users import UserCreate, UserUpdate
@@ -25,6 +32,38 @@ async def create_user(
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.create_user(payload.model_dump(), actor=current_user))
+
+
+@router.get("/admin/users/import/template")
+async def download_school_user_import_template() -> FileResponse:
+    if not TEMPLATE_FILE_PATH.is_file():
+        raise NotFoundError(
+            f"Template import belum tersedia di server. Taruh file di {TEMPLATE_FILE_PATH}."
+        )
+    return FileResponse(
+        TEMPLATE_FILE_PATH,
+        media_type=XLSX_MIME_TYPE,
+        filename=TEMPLATE_FILENAME,
+    )
+
+
+@router.post("/admin/users/import", response_model=SuccessResponse)
+async def import_school_users(
+    file: UploadFile = File(...),
+    dry_run: bool = Form(default=False),
+    current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    filename = (file.filename or "").lower()
+    if not filename.endswith(".xlsx"):
+        raise BadRequestError("Import user sekolah hanya mendukung file XLSX.")
+    return SuccessResponse(
+        data=await service.import_school_users_from_excel(
+            await file.read(),
+            actor=current_user,
+            dry_run=dry_run,
+        )
+    )
 
 
 @router.get("/admin/users/{id}", response_model=SuccessResponse)

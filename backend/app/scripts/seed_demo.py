@@ -5,6 +5,8 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import func, select
+
 from app.core.config import get_settings
 from app.core.exceptions import BadRequestError
 from app.core.security import hash_password
@@ -98,6 +100,25 @@ def _clear_demo_modules(blueprint: SeedBlueprint) -> SeedBlueprint:
     demo_blueprint["modules"] = []
     demo_blueprint["module_chunks"] = []
     return demo_blueprint
+
+
+async def synchronize_primary_key_sequences(session) -> None:
+    for table in Base.metadata.sorted_tables:
+        id_column = table.c.get("id")
+        if id_column is None or not id_column.primary_key:
+            continue
+
+        table_name = f"{table.schema}.{table.name}" if table.schema else table.name
+        sequence_name = await session.scalar(select(func.pg_get_serial_sequence(table_name, "id")))
+        if not sequence_name:
+            continue
+
+        max_id = await session.scalar(select(func.max(id_column)))
+        if max_id is None:
+            await session.execute(select(func.setval(sequence_name, 1, False)))
+            continue
+
+        await session.execute(select(func.setval(sequence_name, max_id, True)))
 
 
 async def reset_database() -> None:
@@ -200,6 +221,7 @@ async def seed_demo() -> None:
     async with _get_session_factory()() as session:
         for step in SEED_STEPS:
             await step(session, blueprint)
+        await synchronize_primary_key_sequences(session)
         await session.commit()
 
 

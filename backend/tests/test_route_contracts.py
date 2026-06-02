@@ -9,6 +9,17 @@ from httpx import ASGITransport, AsyncClient
 
 from app.api.routes import modules as modules_route
 from app.api.routes.deps import get_mvp_service
+from app.common.school_user_import import (
+    ADMIN_HEADERS,
+    ADMIN_SHEET_NAME,
+    STUDENT_HEADERS,
+    STUDENT_SHEET_NAME,
+    TEACHER_HEADERS,
+    TEACHER_SHEET_NAME,
+    TEMPLATE_DIRECTORY,
+    TEMPLATE_FILE_PATH,
+    read_xlsx_workbook,
+)
 from app.core.constants import UserRole
 from app.core.rbac import CurrentUser, get_current_user
 from app.main import app
@@ -99,6 +110,21 @@ class StubService:
             "dry_run": dry_run,
         }
         return {"created_count": 0, "error_count": 0, "dry_run": dry_run, "source": "xlsx"}
+
+    async def import_school_users_from_excel(self, excel_bytes, *, actor, dry_run):
+        self.calls["import_school_users_from_excel"] = {
+            "excel_bytes": excel_bytes,
+            "actor": actor,
+            "dry_run": dry_run,
+        }
+        return {
+            "processed_count": 3,
+            "valid_count": 3,
+            "created_count": 0 if dry_run else 3,
+            "error_count": 0,
+            "errors": [],
+            "dry_run": dry_run,
+        }
 
     async def process_module(self, module_id, force_reindex=False):
         self.calls["process_module"] = {"module_id": module_id, "force_reindex": force_reindex}
@@ -355,6 +381,103 @@ async def test_student_import_accepts_xlsx_upload() -> None:
 
 
 @pytest.mark.anyio
+async def test_school_user_import_accepts_xlsx_upload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    workbook_bytes = build_named_xlsx_bytes(
+        {
+            "Guide": [["Bagian", "Instruksi"], ["Tujuan", "Import massal"]],
+            "Admin": [ADMIN_HEADERS, ["Admin Satu", "admin1@example.com", "secret123"]],
+            "Guru": [TEACHER_HEADERS, ["Guru Satu", "guru1@example.com", "secret123", "NIP001", "7A", "7A|Matematika"]],
+            "Siswa": [STUDENT_HEADERS, ["Siswa Satu", "siswa1@example.com", "secret123", "NIS001", "7A"]],
+        }
+    )
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/admin/users/import",
+            files={
+                "file": (
+                    "users.xlsx",
+                    workbook_bytes,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
+            },
+            data={"dry_run": "true"},
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["import_school_users_from_excel"]["dry_run"] is True
+    assert stub.calls["import_school_users_from_excel"]["excel_bytes"] == workbook_bytes
+
+
+@pytest.mark.anyio
+async def test_school_user_import_rejects_non_xlsx_upload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/admin/users/import",
+            files={"file": ("users.csv", b"name,email,password\n", "text/csv")},
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "BAD_REQUEST"
+    assert "import_school_users_from_excel" not in stub.calls
+
+
+@pytest.mark.anyio
+async def test_school_user_template_download_returns_expected_workbook() -> None:
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    assert TEMPLATE_FILE_PATH.exists(), "TemplateImportUser.xlsx harus tersedia di repo untuk test ini."
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/admin/users/import/template")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert "attachment; filename=" in response.headers["content-disposition"]
+
+    workbook = read_xlsx_workbook(response.content)
+    assert list(workbook)[:4] == ["Guide", ADMIN_SHEET_NAME, TEACHER_SHEET_NAME, STUDENT_SHEET_NAME]
+    assert workbook[ADMIN_SHEET_NAME][0].values == ADMIN_HEADERS
+    assert workbook[TEACHER_SHEET_NAME][0].values == TEACHER_HEADERS
+    assert workbook[STUDENT_SHEET_NAME][0].values == STUDENT_HEADERS
+
+
+@pytest.mark.anyio
+async def test_school_user_template_download_returns_404_when_missing() -> None:
+    from app.api.routes import users as users_route
+
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    original_path = users_route.TEMPLATE_FILE_PATH
+    users_route.TEMPLATE_FILE_PATH = TEMPLATE_DIRECTORY / "missing-template.xlsx"
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/admin/users/import/template")
+    finally:
+        users_route.TEMPLATE_FILE_PATH = original_path
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+@pytest.mark.anyio
 async def test_module_processing_route_only_needs_force_reindex_body() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
@@ -529,6 +652,116 @@ def build_xlsx_bytes(rows: list[list[str]]) -> bytes:
             </worksheet>""",
         )
     return buffer.getvalue()
+
+
+def build_named_xlsx_bytes(sheets: dict[str, list[list[str]]]) -> bytes:
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "_rels/.rels",
+            (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" '
+                'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+                'Target="xl/workbook.xml"/>'
+                "</Relationships>"
+            ),
+        )
+        overrides = [
+            '<Override PartName="/xl/workbook.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
+            '<Override PartName="/xl/sharedStrings.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>',
+        ]
+        rels = []
+        workbook_sheets = []
+        strings: list[str] = []
+        string_index: dict[str, int] = {}
+
+        for sheet_id, (sheet_name, rows) in enumerate(sheets.items(), start=1):
+            target = f"worksheets/sheet{sheet_id}.xml"
+            rel_id = f"rId{sheet_id}"
+            overrides.append(
+                f'<Override PartName="/xl/{target}" '
+                'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            )
+            rels.append(
+                f'<Relationship Id="{rel_id}" '
+                'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+                f'Target="{target}"/>'
+            )
+            workbook_sheets.append(
+                f'<sheet name="{sheet_name}" sheetId="{sheet_id}" '
+                f'r:id="{rel_id}"/>'
+            )
+            archive.writestr(
+                f"xl/{target}",
+                build_sheet_xml(rows, strings, string_index),
+            )
+
+        archive.writestr(
+            "[Content_Types].xml",
+            (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                '<Default Extension="xml" ContentType="application/xml"/>'
+                + "".join(overrides)
+                + "</Types>"
+            ),
+        )
+        archive.writestr(
+            "xl/workbook.xml",
+            (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                f'<sheets>{"".join(workbook_sheets)}</sheets>'
+                "</workbook>"
+            ),
+        )
+        archive.writestr(
+            "xl/_rels/workbook.xml.rels",
+            (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                + "".join(rels)
+                + "</Relationships>"
+            ),
+        )
+        archive.writestr(
+            "xl/sharedStrings.xml",
+            (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                f'count="{len(strings)}" uniqueCount="{len(strings)}">'
+                + "".join(f"<si><t>{value}</t></si>" for value in strings)
+                + "</sst>"
+            ),
+        )
+    return buffer.getvalue()
+
+
+def build_sheet_xml(rows: list[list[str]], strings: list[str], string_index: dict[str, int]) -> str:
+    row_xml = []
+    for row_number, row in enumerate(rows, start=1):
+        cells = []
+        for col_number, value in enumerate(row, start=1):
+            if value not in string_index:
+                string_index[value] = len(strings)
+                strings.append(value)
+            column = chr(64 + col_number)
+            cells.append(
+                f'<c r="{column}{row_number}" t="s"><v>{string_index[value]}</v></c>'
+            )
+        row_xml.append(f'<row r="{row_number}">{"".join(cells)}</row>')
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f'<sheetData>{"".join(row_xml)}</sheetData>'
+        "</worksheet>"
+    )
 
 
 @pytest.mark.anyio

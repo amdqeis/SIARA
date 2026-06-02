@@ -11,6 +11,7 @@ from app.scripts.seed_demo import (
     seed_academic_structure,
     seed_student_activity,
     seed_users_and_profiles,
+    synchronize_primary_key_sequences,
 )
 
 SeedBlueprint = dict[str, list[dict[str, Any]]]
@@ -32,11 +33,7 @@ def build_lite_seed_blueprint() -> SeedBlueprint:
         if getattr(row["role"], "value", row["role"]) == "admin"
     )
 
-    classes = [
-        row.copy()
-        for row in blueprint["classes"]
-        if row["id"] in {student["class_id"] for student in students}
-    ]
+    classes = [row.copy() for row in blueprint["classes"]]
     academic_year_ids = {row["academic_year_id"] for row in classes}
     academic_years = [
         row.copy()
@@ -76,6 +73,7 @@ async def seed_demo_lite() -> None:
         await seed_users_and_profiles(session, blueprint)
         await seed_academic_structure(session, blueprint)
         await seed_student_activity(session, blueprint)
+        await synchronize_primary_key_sequences(session)
         await session.commit()
 
 
