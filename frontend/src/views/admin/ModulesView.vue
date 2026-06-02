@@ -3,7 +3,7 @@
     <!-- Page Header -->
     <div class="page-header">
       <div>
-        <h1 class="page-title">Module Management</h1>
+        <h1 class="page-title">Manajemen Modul</h1>
         <p class="page-subtitle">Kelola konten kurikulum yang diunggah oleh guru — langsung aktif tanpa perlu persetujuan.</p>
       </div>
       <div class="page-actions">
@@ -11,13 +11,13 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
           </svg>
-          Filters
+          Filter
         </button>
         <button class="btn-primary" id="btn-add-module" @click="showAddModal = true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
-          Add Module
+          Tambah Modul
         </button>
       </div>
     </div>
@@ -32,7 +32,7 @@
         </div>
         <div>
           <div class="module-stat-badge module-stat-badge--up">+12%</div>
-          <div class="module-stat-label">Total Modules</div>
+          <div class="module-stat-label">Total Modul</div>
           <div class="module-stat-value">1,284</div>
         </div>
       </div>
@@ -45,7 +45,7 @@
         </div>
         <div>
           <div class="module-stat-badge module-stat-badge--up">Auto</div>
-          <div class="module-stat-label">Auto-Published</div>
+          <div class="module-stat-label">Auto-Publikasi</div>
           <div class="module-stat-value">1,242</div>
         </div>
       </div>
@@ -58,7 +58,7 @@
         </div>
         <div>
           <div class="module-stat-badge module-stat-badge--live">Live</div>
-          <div class="module-stat-label">Published Today</div>
+          <div class="module-stat-label">Dipublikasikan Hari Ini</div>
           <div class="module-stat-value">18</div>
         </div>
       </div>
@@ -72,7 +72,7 @@
         </div>
         <div>
           <div class="module-stat-badge module-stat-badge--down">-4%</div>
-          <div class="module-stat-label">Flagged Content</div>
+          <div class="module-stat-label">Konten Ditandai</div>
           <div class="module-stat-value">7</div>
         </div>
       </div>
@@ -89,7 +89,7 @@
           @click="activeTab = tab.key"
           :id="`tab-module-${tab.key}`"
         >{{ tab.label }}</button>
-        <div class="tab-results-count">Showing 1–10 of 1,284 results</div>
+        <div class="tab-results-count">Menampilkan 1–10 dari 1.284 hasil</div>
         <div class="auto-publish-badge">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
           Modul guru langsung aktif
@@ -100,10 +100,10 @@
         <table class="modules-table">
           <thead>
             <tr>
-              <th>MODULE TITLE</th>
-              <th>TEACHER</th>
-              <th>CLASS/SUBJECT</th>
-              <th>DATE CREATED</th>
+              <th>JUDUL MODUL</th>
+              <th>GURU</th>
+              <th>KELAS/MAPEL</th>
+              <th>TANGGAL DIBUAT</th>
               <th></th>
             </tr>
           </thead>
@@ -136,7 +136,7 @@
               </td>
               <td class="date-cell">{{ mod.date }}</td>
               <td>
-                <button class="action-btn-eye" :id="`btn-view-module-${mod.id}`" title="View Module">
+                <button class="action-btn-eye" :id="`btn-view-module-${mod.id}`" title="Lihat Modul">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
                     <circle cx="12" cy="12" r="3"/>
@@ -160,7 +160,7 @@
           </button>
         </div>
         <div class="rows-per-page">
-          Rows per page:
+          Baris per halaman:
           <select class="rows-select" id="select-rows-per-page">
             <option>10</option>
             <option>25</option>
@@ -174,7 +174,7 @@
     <div v-if="showAddModal" class="modal-backdrop" @click.self="showAddModal = false">
       <div class="modal" id="modal-add-module">
         <div class="modal-header">
-          <h2 class="modal-title">Tambah Module Baru</h2>
+          <h2 class="modal-title">Tambah Modul Baru</h2>
           <button class="modal-close" @click="showAddModal = false" id="btn-close-module-modal">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -183,11 +183,11 @@
         </div>
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label">Judul Module</label>
+            <label class="form-label">Judul Modul</label>
             <input type="text" class="form-input" placeholder="e.g., Advanced CRISPR Gene Editing" id="input-module-title"/>
           </div>
           <div class="form-group">
-            <label class="form-label">Teacher</label>
+            <label class="form-label">Guru</label>
             <select class="form-input" id="select-module-teacher">
               <option>Dr. Sarah Jenkins</option>
               <option>Prof. Marco Rossi</option>
@@ -195,7 +195,7 @@
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Class / Subject</label>
+            <label class="form-label">Kelas / Mata Pelajaran</label>
             <input type="text" class="form-input" placeholder="e.g., Science / Bio-102" id="input-module-subject"/>
           </div>
           <div class="auto-publish-info">
@@ -205,7 +205,7 @@
         </div>
         <div class="modal-footer">
           <button class="btn-ghost" @click="showAddModal = false" id="btn-cancel-module">Batal</button>
-          <button class="btn-primary" id="btn-save-module">Simpan Module</button>
+          <button class="btn-primary" id="btn-save-module">Simpan Modul</button>
         </div>
       </div>
     </div>
@@ -220,8 +220,8 @@ const currentPage = ref(1)
 const showAddModal = ref(false)
 
 const tabs = [
-  { key: 'all', label: 'All Modules' },
-  { key: 'archived', label: 'Archived' },
+  { key: 'all', label: 'Semua Modul' },
+  { key: 'archived', label: 'Diarsipkan' },
 ]
 
 const modules = [

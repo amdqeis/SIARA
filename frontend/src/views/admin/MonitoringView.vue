@@ -3,19 +3,19 @@
     <!-- Stats Row -->
     <div class="monitor-stats">
       <div class="monitor-stat" id="stat-total-chats">
-        <div class="monitor-stat-label">TOTAL CHATS (24H)</div>
+        <div class="monitor-stat-label">TOTAL CHAT (24J)</div>
         <div class="monitor-stat-value">1,284</div>
       </div>
       <div class="monitor-stat" id="stat-active-users">
-        <div class="monitor-stat-label">ACTIVE USERS</div>
+        <div class="monitor-stat-label">PENGGUNA AKTIF</div>
         <div class="monitor-stat-value">452</div>
       </div>
       <div class="monitor-stat" id="stat-limit-warnings">
-        <div class="monitor-stat-label">LIMIT WARNINGS</div>
+        <div class="monitor-stat-label">PERINGATAN BATAS</div>
         <div class="monitor-stat-value">18</div>
       </div>
       <div class="monitor-stat" id="stat-audit-events">
-        <div class="monitor-stat-label">AUDIT EVENTS</div>
+        <div class="monitor-stat-label">EVENT AUDIT</div>
         <div class="monitor-stat-value">3,120</div>
       </div>
     </div>
@@ -90,7 +90,7 @@
             <line x1="12" y1="18" x2="12" y2="12"/>
             <line x1="9" y1="15" x2="15" y2="15"/>
           </svg>
-          Export PDF
+          Ekspor PDF
         </button>
       </div>
 
@@ -99,11 +99,11 @@
         <table class="monitor-table">
           <thead>
             <tr>
-              <th>Student</th>
-              <th>Class</th>
-              <th>Subject</th>
-              <th>Last Active</th>
-              <th>Actions</th>
+              <th>Siswa</th>
+              <th>Kelas</th>
+              <th>Mata Pelajaran</th>
+              <th>Terakhir Aktif</th>
+              <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
@@ -129,7 +129,7 @@
                   :id="`btn-view-chat-${chat.id}`"
                   @click="openConversation(chat)"
                 >
-                  View Conversation
+                  Lihat Percakapan
                 </button>
               </td>
             </tr>
@@ -148,9 +148,9 @@
         <table class="monitor-table">
           <thead>
             <tr>
-              <th>User</th>
+              <th>Pengguna</th>
               <th>Aktivitas</th>
-              <th>IP Address</th>
+              <th>Alamat IP</th>
               <th>Waktu</th>
               <th>Tipe</th>
             </tr>
@@ -184,7 +184,7 @@
         <table class="monitor-table">
           <thead>
             <tr>
-              <th>User</th>
+              <th>Pengguna</th>
               <th>Kelas</th>
               <th>Pesan Terkirim</th>
               <th>Batas Harian</th>
@@ -225,14 +225,14 @@
 
       <!-- Pagination -->
       <div class="monitor-footer">
-        <span class="page-info">Page {{ currentPage }} of {{ totalPages }}</span>
+        <span class="page-info">Halaman {{ currentPage }} dari {{ totalPages }}</span>
         <div class="pagination-btns">
           <button
             class="pagination-btn"
             id="btn-monitor-prev"
             :disabled="currentPage === 1"
             @click="currentPage--"
-          >Previous</button>
+          >Sebelumnya</button>
           <button
             v-for="p in visiblePages"
             :key="p"
@@ -246,7 +246,7 @@
             id="btn-monitor-next"
             :disabled="currentPage === totalPages"
             @click="currentPage++"
-          >Next</button>
+          >Berikutnya</button>
         </div>
       </div>
     </div>

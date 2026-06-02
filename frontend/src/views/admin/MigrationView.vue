@@ -3,12 +3,12 @@
     <!-- Page Header -->
     <div class="page-header">
       <div>
-        <h1 class="page-title">Class Migration Tool</h1>
-        <p class="page-subtitle">Bulk transfer students between classrooms or academic programs.</p>
+        <h1 class="page-title">Alat Migrasi Kelas</h1>
+        <p class="page-subtitle">Transfer massal siswa antar kelas atau program akademik.</p>
       </div>
       <div class="page-actions">
-        <button class="btn-ghost" id="btn-migration-history">History</button>
-        <button class="btn-primary" id="btn-new-migration" @click="resetMigration">New Migration</button>
+        <button class="btn-ghost" id="btn-migration-history">Riwayat</button>
+        <button class="btn-primary" id="btn-new-migration" @click="resetMigration">Migrasi Baru</button>
       </div>
     </div>
 
@@ -31,7 +31,7 @@
               <span v-else>{{ i + 1 }}</span>
             </div>
             <div class="step-label-group">
-              <div class="step-sub">STEP {{ i + 1 }}</div>
+              <div class="step-sub">LANGKAH {{ i + 1 }}</div>
               <div class="step-label">{{ step.label }}</div>
             </div>
             <div v-if="i < steps.length - 1" class="step-connector"></div>
@@ -41,17 +41,17 @@
         <!-- Class Selection -->
         <div class="class-selection-row">
           <div class="class-select-card" id="card-source-class">
-            <div class="class-select-badge class-select-badge--source">SOURCE</div>
+            <div class="class-select-badge class-select-badge--source">ASAL</div>
             <div class="class-select-icon class-select-icon--source">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M9 16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11l4 4v4"/>
                 <rect x="9" y="13" width="13" height="8" rx="1"/>
               </svg>
             </div>
-            <div class="class-select-title">Select Source Class</div>
-            <div class="class-select-desc">Choose the class students are currently enrolled in.</div>
+            <div class="class-select-title">Pilih Kelas Asal</div>
+            <div class="class-select-desc">Pilih kelas tempat siswa saat ini terdaftar.</div>
             <select class="class-dropdown" id="select-source-class" v-model="sourceClass">
-              <option value="">Select classroom...</option>
+              <option value="">Pilih kelas...</option>
               <option v-for="k in classList" :key="k.id" :value="k.name">{{ k.name }}</option>
             </select>
           </div>
@@ -64,14 +64,14 @@
           </div>
 
           <div class="class-select-card" id="card-target-class">
-            <div class="class-select-badge class-select-badge--target">TARGET</div>
+            <div class="class-select-badge class-select-badge--target">TUJUAN</div>
             <div class="class-select-icon class-select-icon--target">
               <div class="target-avatar"></div>
             </div>
-            <div class="class-select-title">Select Target Class</div>
-            <div class="class-select-desc">Choose the new class for the selected students.</div>
+            <div class="class-select-title">Pilih Kelas Tujuan</div>
+            <div class="class-select-desc">Pilih kelas baru untuk siswa yang dipilih.</div>
             <select class="class-dropdown" id="select-target-class" v-model="targetClass">
-              <option value="">Select classroom...</option>
+              <option value="">Pilih kelas...</option>
               <option v-for="k in classList" :key="k.id" :value="k.name">{{ k.name }}</option>
             </select>
           </div>
@@ -81,20 +81,20 @@
         <div class="students-section">
           <div class="students-section-header">
             <div>
-              <div class="section-title">Select Students</div>
-              <div class="section-sub">Choose students to migrate from {{ sourceClass || 'source class' }}</div>
+              <div class="section-title">Pilih Siswa</div>
+              <div class="section-sub">Pilih siswa untuk dimigrasi dari {{ sourceClass || 'kelas asal' }}</div>
             </div>
             <button class="btn-select-all" id="btn-select-all" @click="toggleSelectAll">
-              {{ allSelected ? 'Deselect All' : 'Select All' }}
+              {{ allSelected ? 'Batal Pilih Semua' : 'Pilih Semua' }}
             </button>
           </div>
           <table class="students-table">
             <thead>
               <tr>
-                <th>Student</th>
-                <th>ID Number</th>
+                <th>Siswa</th>
+                <th>Nomor ID</th>
                 <th>Status</th>
-                <th>Selection</th>
+                <th>Pilihan</th>
               </tr>
             </thead>
             <tbody>
@@ -131,18 +131,18 @@
               <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
               <polyline points="10 9 9 9 8 9"/>
             </svg>
-            Reason for Migration
+            Alasan Migrasi
           </div>
           <textarea
             class="reason-textarea"
             id="input-migration-reason"
             v-model="reason"
-            placeholder="Enter official reason for record keeping (e.g., End of Semester Promotion, Curricular Adjustment...)"
+            placeholder="Masukkan alasan resmi untuk pencatatan (misalnya, Kenaikan Semester, Penyesuaian Kurikulum...)"
             rows="4"
           ></textarea>
           <div class="reason-hint">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-            This reason will be attached to each student's academic history log.
+            Alasan ini akan dilampirkan pada riwayat akademik setiap siswa.
           </div>
         </div>
       </div>
@@ -151,12 +151,12 @@
       <div class="migration-summary-col">
         <div class="summary-card" id="card-migration-summary">
           <div class="summary-card-header">
-            <div class="summary-card-title">Migration Summary</div>
-            <div class="summary-card-sub">Review details before confirming</div>
+            <div class="summary-card-title">Ringkasan Migrasi</div>
+            <div class="summary-card-sub">Tinjau detail sebelum mengonfirmasi</div>
           </div>
           <div class="summary-from-to">
             <div class="summary-endpoint">
-              <div class="summary-ep-label">FROM</div>
+              <div class="summary-ep-label">DARI</div>
               <div class="summary-ep-icon summary-ep-icon--from">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
                   <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
@@ -167,7 +167,7 @@
             </div>
             <div class="summary-arrow">→</div>
             <div class="summary-endpoint">
-              <div class="summary-ep-label">TO</div>
+              <div class="summary-ep-label">KE</div>
               <div class="summary-ep-icon summary-ep-icon--to">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
                   <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
@@ -180,20 +180,20 @@
 
           <div class="summary-details">
             <div class="summary-detail-row">
-              <span class="summary-detail-label">Selected Students</span>
-              <span class="summary-detail-value">{{ selectedStudents.length }} Students</span>
+              <span class="summary-detail-label">Siswa Terpilih</span>
+              <span class="summary-detail-value">{{ selectedStudents.length }} Siswa</span>
             </div>
             <div class="summary-detail-row">
-              <span class="summary-detail-label">Migration Type</span>
-              <span class="summary-type-badge">LEVEL UP</span>
+              <span class="summary-detail-label">Tipe Migrasi</span>
+              <span class="summary-type-badge">NAIK KELAS</span>
             </div>
             <div class="summary-detail-row">
-              <span class="summary-detail-label">Effective Date</span>
-              <span class="summary-detail-value">Today, 24 May 2024</span>
+              <span class="summary-detail-label">Tanggal Efektif</span>
+              <span class="summary-detail-value">Hari ini, 24 Mei 2024</span>
             </div>
           </div>
 
-          <div class="summary-preview-label">SELECTED PREVIEW</div>
+          <div class="summary-preview-label">PRATINJAU PILIHAN</div>
           <div class="summary-preview-avatars">
             <div
               v-for="(student, i) in previewStudents"
@@ -205,7 +205,7 @@
               +{{ selectedStudents.length - 3 }}
             </div>
           </div>
-          <div class="summary-preview-hint">Click to view full list</div>
+          <div class="summary-preview-hint">Klik untuk melihat daftar lengkap</div>
 
           <button class="btn-confirm-migration" id="btn-confirm-migration">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -213,7 +213,7 @@
             </svg>
             Konfirmasi Migrasi
           </button>
-          <button class="btn-save-draft" id="btn-save-draft">Save Draft</button>
+          <button class="btn-save-draft" id="btn-save-draft">Simpan Draft</button>
         </div>
 
         <!-- Migration Policy -->
@@ -222,12 +222,12 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
             </svg>
-            Migration Policy
+            Kebijakan Migrasi
           </div>
           <ul class="policy-list">
-            <li>Attendance records will be automatically archived.</li>
-            <li>Active assignments will move to the new class portal.</li>
-            <li>Parents will receive an automated notification.</li>
+            <li>Catatan kehadiran akan diarsipkan secara otomatis.</li>
+            <li>Tugas aktif akan dipindahkan ke portal kelas baru.</li>
+            <li>Orang tua akan menerima pemberitahuan otomatis.</li>
           </ul>
         </div>
       </div>
@@ -245,9 +245,9 @@ const reason = ref('')
 const selectedStudents = ref([])
 
 const steps = [
-  { key: 'source', label: 'Source Class' },
-  { key: 'target', label: 'Target Class' },
-  { key: 'students', label: 'Students' },
+  { key: 'source', label: 'Kelas Asal' },
+  { key: 'target', label: 'Kelas Tujuan' },
+  { key: 'students', label: 'Siswa' },
 ]
 
 const classList = [

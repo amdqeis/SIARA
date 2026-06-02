@@ -49,7 +49,7 @@
         </div>
         <div class="admin-logo-text">
           <span class="admin-logo-name">EduAI Admin</span>
-          <span class="admin-logo-sub">Academic Suite</span>
+          <span class="admin-logo-sub">Sistem Akademik</span>
         </div>
       </div>
 
@@ -72,7 +72,7 @@
             <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
             <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
           </svg>
-          Users
+          Pengguna
         </router-link>
 
         <router-link to="/admin/academic" class="admin-nav-item" active-class="admin-nav-item--active" id="admin-nav-academic" @click="layoutStore.closeAll">
@@ -80,7 +80,7 @@
             <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
             <path d="M6 12v5c3 3 9 3 12 0v-5"/>
           </svg>
-          Academic
+          Akademik
         </router-link>
 
         <router-link to="/admin/migration" class="admin-nav-item" active-class="admin-nav-item--active" id="admin-nav-migration" @click="layoutStore.closeAll">
@@ -90,7 +90,7 @@
             <path d="M8 8h4l4-4"/>
             <path d="M16 16H12l-4 4"/>
           </svg>
-          Migration
+          Migrasi
         </router-link>
 
         <router-link to="/admin/modules" class="admin-nav-item" active-class="admin-nav-item--active" id="admin-nav-modules" @click="layoutStore.closeAll">
@@ -98,7 +98,7 @@
             <rect x="3" y="3" width="18" height="18" rx="2"/>
             <path d="M3 9h18M9 21V9"/>
           </svg>
-          Modules
+          Modul
         </router-link>
 
         <router-link to="/admin/monitoring" class="admin-nav-item" active-class="admin-nav-item--active" id="admin-nav-monitoring" @click="layoutStore.closeAll">
@@ -112,7 +112,7 @@
       <!-- System Status Badge -->
       <div class="admin-system-status">
         <div class="system-status-dot"></div>
-        <span>System Status</span>
+        <span>Status Sistem</span>
         <div class="system-status-live"></div>
       </div>
 
@@ -123,7 +123,7 @@
             <circle cx="12" cy="12" r="3"/>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
           </svg>
-          Settings
+          Pengaturan
         </router-link>
         <router-link to="/admin/support" class="admin-bottom-link" active-class="admin-nav-item--active" id="admin-nav-support" @click="layoutStore.closeAll">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -131,7 +131,7 @@
             <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
             <line x1="12" y1="17" x2="12.01" y2="17"/>
           </svg>
-          Support
+          Bantuan
         </router-link>
       </div>
 
@@ -172,12 +172,7 @@
         </div>
         <div class="admin-topbar-actions">
 
-          <button class="admin-topbar-btn" id="btn-admin-history" title="Activity History">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"/>
-              <polyline points="12 6 12 12 16 14"/>
-            </svg>
-          </button>
+
           <div class="admin-topbar-profile">
             <div class="topbar-profile-info">
               <span class="topbar-profile-name">{{ admin.name }}</span>
@@ -219,13 +214,13 @@ const adminInitials = computed(() =>
 
 const searchPlaceholder = computed(() => {
   const map = {
-    '/admin/dashboard': 'Search academic data...',
-    '/admin/users': 'Search users, roles, or modules...',
-    '/admin/academic': 'Search academic records...',
-    '/admin/migration': 'Global Search...',
-    '/admin/modules': 'Search modules, teachers, or classes...',
+    '/admin/dashboard': 'Cari data akademik...',
+    '/admin/users': 'Cari pengguna, peran, atau modul...',
+    '/admin/academic': 'Cari catatan akademik...',
+    '/admin/migration': 'Pencarian Global...',
+    '/admin/modules': 'Cari modul, guru, atau kelas...',
   }
-  return map[route.path] || 'Search...'
+  return map[route.path] || 'Cari...'
 })
 
 function handleLogout() {

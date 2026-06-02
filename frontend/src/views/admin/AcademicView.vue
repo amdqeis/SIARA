@@ -3,8 +3,8 @@
     <!-- Page Header -->
     <div class="page-header">
       <div>
-        <h1 class="page-title">Academic Management</h1>
-        <p class="page-subtitle">Configure and manage classes, subjects, and curriculum structures.</p>
+        <h1 class="page-title">Manajemen Akademik</h1>
+        <p class="page-subtitle">Konfigurasi dan kelola kelas, mata pelajaran, dan struktur kurikulum.</p>
       </div>
       <div class="page-actions">
         <button class="btn-secondary" id="btn-export-data">
@@ -13,7 +13,7 @@
             <polyline points="7 10 12 15 17 10"/>
             <line x1="12" y1="15" x2="12" y2="3"/>
           </svg>
-          Export Data
+          Ekspor Data
         </button>
         <button class="btn-primary" id="btn-migrasi-kelas">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -40,7 +40,7 @@
           <div class="academic-stat-label">Total Kelas</div>
           <div class="academic-stat-value">
             32
-            <span class="stat-new-badge">+2 New</span>
+            <span class="stat-new-badge">+2 Baru</span>
           </div>
         </div>
       </div>
@@ -55,7 +55,7 @@
           <div class="academic-stat-label">Mata Pelajaran</div>
           <div class="academic-stat-value">
             18
-            <span class="stat-active-badge">Active</span>
+            <span class="stat-active-badge">Aktif</span>
           </div>
         </div>
       </div>
@@ -162,7 +162,7 @@
 
       <!-- Pagination -->
       <div class="table-footer">
-        <span class="pagination-text">Showing 1 to {{ displayedKelas.length }} of 32 results</span>
+        <span class="pagination-text">Menampilkan 1 hingga {{ displayedKelas.length }} dari 32 hasil</span>
         <div class="pagination-btns">
           <button class="pagination-btn pagination-btn--prev" id="btn-page-prev">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>

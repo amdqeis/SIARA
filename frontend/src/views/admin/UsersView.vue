@@ -3,8 +3,8 @@
     <!-- Page Header -->
     <div class="page-header">
       <div>
-        <h1 class="page-title">User Management</h1>
-        <p class="page-subtitle">Manage academic access, roles, and security for teachers and students.</p>
+        <h1 class="page-title">Manajemen Pengguna</h1>
+        <p class="page-subtitle">Kelola akses akademik, peran, dan keamanan untuk guru dan siswa.</p>
       </div>
       <div class="page-actions">
         <button class="btn-secondary" id="btn-import-csv">
@@ -14,7 +14,7 @@
             <line x1="12" y1="18" x2="12" y2="12"/>
             <line x1="9" y1="15" x2="15" y2="15"/>
           </svg>
-          Import CSV
+          Impor CSV
         </button>
         <button class="btn-primary" id="btn-tambah-user" @click="showAddModal = true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -23,7 +23,7 @@
             <line x1="20" y1="8" x2="20" y2="14"/>
             <line x1="23" y1="11" x2="17" y2="11"/>
           </svg>
-          Tambah User
+          Tambah Pengguna
         </button>
       </div>
     </div>
@@ -50,10 +50,10 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
           </svg>
-          Filter by Kelas
+          Filter berdasarkan Kelas
         </button>
         <div class="table-pagination-info">
-          Showing 1–10 of {{ currentTabData.total }}
+          Menampilkan 1–10 dari {{ currentTabData.total }}
           <button class="pagination-btn" id="btn-prev-page">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="15 18 9 12 15 6"/>
@@ -73,7 +73,7 @@
           <thead>
             <tr>
               <th>
-                Name
+                Nama
                 <button class="sort-btn">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                     <polyline points="18 15 12 9 6 15"/>
@@ -81,8 +81,8 @@
                 </button>
               </th>
               <th>Email</th>
-              <th>Role</th>
-              <th>Actions</th>
+              <th>Peran</th>
+              <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
@@ -104,7 +104,7 @@
               </td>
               <td>
                 <div class="action-btns">
-                  <button class="action-btn" :id="`btn-key-${user.id}`" title="Reset Password">
+                  <button class="action-btn" :id="`btn-key-${user.id}`" title="Atur Ulang Kata Sandi">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
                     </svg>
@@ -115,7 +115,7 @@
                       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
                     </svg>
                   </button>
-                  <button class="action-btn action-btn--danger" :id="`btn-delete-${user.id}`" title="Delete">
+                  <button class="action-btn action-btn--danger" :id="`btn-delete-${user.id}`" title="Hapus">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <polyline points="3 6 5 6 21 6"/>
                       <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
@@ -132,7 +132,7 @@
     </div>
 
     <!-- FAB -->
-    <button class="fab-btn" id="fab-add-user" @click="showAddModal = true" title="Tambah User">
+    <button class="fab-btn" id="fab-add-user" @click="showAddModal = true" title="Tambah Pengguna">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
         <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
       </svg>
@@ -142,7 +142,7 @@
     <div v-if="showAddModal" class="modal-backdrop" @click.self="showAddModal = false">
       <div class="modal" id="modal-add-user">
         <div class="modal-header">
-          <h2 class="modal-title">Tambah User Baru</h2>
+          <h2 class="modal-title">Tambah Pengguna Baru</h2>
           <button class="modal-close" @click="showAddModal = false" id="btn-modal-close">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -159,7 +159,7 @@
             <input type="email" class="form-input" placeholder="nama@eduai.sch.id" id="input-user-email"/>
           </div>
           <div class="form-group">
-            <label class="form-label">Role</label>
+            <label class="form-label">Peran</label>
             <select class="form-input" id="select-user-role">
               <option>Siswa</option>
               <option>Guru</option>
@@ -178,7 +178,7 @@
         </div>
         <div class="modal-footer">
           <button class="btn-ghost" @click="showAddModal = false" id="btn-modal-cancel">Batal</button>
-          <button class="btn-primary" id="btn-modal-save">Simpan User</button>
+          <button class="btn-primary" id="btn-modal-save">Simpan Pengguna</button>
         </div>
       </div>
     </div>

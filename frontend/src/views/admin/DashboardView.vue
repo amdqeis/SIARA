@@ -3,8 +3,8 @@
     <!-- Page Header -->
     <div class="page-header">
       <div class="page-header-left">
-        <h1 class="page-title">Dashboard Overview</h1>
-        <p class="page-subtitle">Real-time snapshots of your academic ecosystem and AI performance.</p>
+        <h1 class="page-title">Ikhtisar Dashboard</h1>
+        <p class="page-subtitle">Ringkasan real-time dari ekosistem akademik dan performa AI.</p>
       </div>
     </div>
 
@@ -24,7 +24,7 @@
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
             +12%
           </div>
-          <div class="stat-label">Total Students</div>
+          <div class="stat-label">Total Siswa</div>
           <div class="stat-value">1,240</div>
         </div>
       </div>
@@ -41,7 +41,7 @@
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
             +4%
           </div>
-          <div class="stat-label">Total Teachers</div>
+          <div class="stat-label">Total Guru</div>
           <div class="stat-value">86</div>
         </div>
       </div>
@@ -55,22 +55,22 @@
         </div>
         <div class="stat-card-body">
           <div class="stat-badge stat-badge-neutral">— 0%</div>
-          <div class="stat-label">Total Classes</div>
+          <div class="stat-label">Total Kelas</div>
           <div class="stat-value">42</div>
         </div>
       </div>
 
       <div class="stat-card stat-card-dark" id="stat-chat-interactions">
-        <div class="stat-card-badge-live">Live</div>
+        <div class="stat-card-badge-live">Langsung</div>
         <div class="stat-card-icon stat-icon-chat">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
           </svg>
         </div>
         <div class="stat-card-body">
-          <div class="stat-label stat-label-dark">Chat Interactions</div>
+          <div class="stat-label stat-label-dark">Interaksi Chat</div>
           <div class="stat-value stat-value-dark">3,450</div>
-          <div class="stat-desc-dark">Active now across all modules</div>
+          <div class="stat-desc-dark">Aktif sekarang di semua modul</div>
         </div>
       </div>
     </div>
@@ -81,13 +81,13 @@
       <div class="chart-card" id="card-daily-activity">
         <div class="chart-card-header">
           <div>
-            <div class="chart-card-title">Daily Chat Activity</div>
-            <div class="chart-card-sub">Trend of student inquiries over the last 7 days</div>
+            <div class="chart-card-title">Aktivitas Chat Harian</div>
+            <div class="chart-card-sub">Tren pertanyaan siswa dalam 7 hari terakhir</div>
           </div>
           <select class="chart-period-select" id="select-chart-period">
-            <option>Last 7 Days</option>
-            <option>Last 30 Days</option>
-            <option>This Month</option>
+            <option>7 Hari Terakhir</option>
+            <option>30 Hari Terakhir</option>
+            <option>Bulan Ini</option>
           </select>
         </div>
         <div class="chart-area">
@@ -103,7 +103,7 @@
             <circle cx="385" cy="40" r="5" fill="#1a6b45"/>
           </svg>
           <div class="chart-x-labels">
-            <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+            <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
           </div>
         </div>
       </div>
@@ -111,8 +111,8 @@
       <!-- Active Subjects -->
       <div class="subjects-card" id="card-active-subjects">
         <div class="subjects-card-header">
-          <span class="subjects-card-title">Active Subjects</span>
-          <a href="#" class="subjects-view-all">View all</a>
+          <span class="subjects-card-title">Mata Pelajaran Aktif</span>
+          <a href="#" class="subjects-view-all">Lihat semua</a>
         </div>
         <div class="subjects-list">
           <div class="subject-item" v-for="subj in subjects" :key="subj.name" :id="`subj-${subj.id}`">
@@ -123,7 +123,7 @@
             </div>
             <div class="subject-info">
               <div class="subject-name">{{ subj.name }}</div>
-              <div class="subject-students">{{ subj.students }} Students Active</div>
+              <div class="subject-students">{{ subj.students }} Siswa Aktif</div>
             </div>
             <div class="subject-dot" :class="{'subject-dot--active': subj.active}"></div>
           </div>
@@ -132,7 +132,7 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
-          Add New Subject
+          Tambah Mata Pelajaran Baru
         </button>
       </div>
     </div>
@@ -140,10 +140,10 @@
     <!-- System Monitoring -->
     <div class="monitoring-card" id="card-system-monitoring">
       <div class="monitoring-header">
-        <span class="monitoring-title">System Monitoring</span>
+        <span class="monitoring-title">Monitoring Sistem</span>
         <div class="monitoring-badges">
-          <span class="badge-status badge-green">AI Training Active</span>
-          <span class="badge-status badge-teal">Database Sync: Healthy</span>
+          <span class="badge-status badge-green">Pelatihan AI Aktif</span>
+          <span class="badge-status badge-teal">Sinkronisasi Database: Normal</span>
         </div>
       </div>
       <div class="monitoring-list">
@@ -166,35 +166,35 @@
 
 <script setup>
 const subjects = [
-  { id: 'physics', name: 'Advanced Physics', students: 128, iconBg: '#dbeafe', iconColor: '#1e40af', active: true, icon: 'path' },
-  { id: 'algebra', name: 'Linear Algebra', students: 94, iconBg: '#ede9fe', iconColor: '#5b21b6', active: true, icon: 'path' },
-  { id: 'history', name: 'World History II', students: 210, iconBg: '#fef3c7', iconColor: '#92400e', active: true, icon: 'path' },
-  { id: 'cs', name: 'Computer Science', students: 342, iconBg: '#d1ead9', iconColor: '#1a6b45', active: true, icon: 'path' },
+  { id: 'physics', name: 'Fisika Lanjut', students: 128, iconBg: '#dbeafe', iconColor: '#1e40af', active: true, icon: 'path' },
+  { id: 'algebra', name: 'Aljabar Linear', students: 94, iconBg: '#ede9fe', iconColor: '#5b21b6', active: true, icon: 'path' },
+  { id: 'history', name: 'Sejarah Dunia II', students: 210, iconBg: '#fef3c7', iconColor: '#92400e', active: true, icon: 'path' },
+  { id: 'cs', name: 'Ilmu Komputer', students: 342, iconBg: '#d1ead9', iconColor: '#1a6b45', active: true, icon: 'path' },
 ]
 
 const monitoringEvents = [
   {
     id: 'ai-upgrade',
     type: 'info',
-    title: 'AI Module Upgrade',
-    desc: 'Physics Bot v2.4 successfully deployed to 4 classes',
-    time: '2 mins ago',
+    title: 'Peningkatan Modul AI',
+    desc: 'Bot Fisika v2.4 berhasil di-deploy ke 4 kelas',
+    time: '2 mnt lalu',
     iconPath: 'path',
   },
   {
     id: 'inactivity',
     type: 'warn',
-    title: 'Inactivity Alert',
-    desc: 'Low interaction detected in Module: Economics 101',
-    time: '1 hour ago',
+    title: 'Peringatan Ketidakaktifan',
+    desc: 'Interaksi rendah terdeteksi di Modul: Ekonomi 101',
+    time: '1 jam lalu',
     iconPath: 'path',
   },
   {
     id: 'backup',
     type: 'success',
-    title: 'Data Backup Complete',
-    desc: 'Full academic record backup successful (14.2 GB)',
-    time: '5 hours ago',
+    title: 'Backup Data Selesai',
+    desc: 'Backup rekaman akademik lengkap berhasil (14.2 GB)',
+    time: '5 jam lalu',
     iconPath: 'path',
   },
 ]
