@@ -95,7 +95,7 @@
         </div>
         <div class="user-info">
           <span class="user-name">{{ user.name }}</span>
-          <span class="user-role">{{ user.class }}</span>
+          <span class="user-role">{{ user.class || 'Siswa' }}</span>
         </div>
         <button class="btn-logout" @click="handleLogout" id="btn-logout" title="Logout">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -118,30 +118,20 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLayoutStore } from '@/stores/layout'
+import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
 const layoutStore = useLayoutStore()
+const authStore = useAuthStore()
 
-// Mock user data — nanti diganti dengan Pinia store / API
-const user = {
-  name: 'Budi Santoso',
-  class: 'Siswa Kelas 11',
-  email: 'budi@school.ac.id'
+const user = computed(() => authStore.user || {})
+const userInitials = computed(() => authStore.userInitials)
+
+async function handleLogout() {
+  await authStore.logout()
+  router.push('/login')
 }
 
-const userInitials = computed(() => {
-  return user.name
-    .split(' ')
-    .map(n => n[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase()
-})
-
-function handleLogout() {
-  // TODO: clear auth store & redirect to login
-  router.push('/')
-}
 </script>
 
 <style scoped>

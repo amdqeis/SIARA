@@ -89,8 +89,9 @@ function isActive(path) {
   return route.path === path || route.path.startsWith(path + '/')
 }
 
-function handleLogout() {
-  router.push('/')
+async function handleLogout() {
+  await authStore.logout()
+  router.push('/login')
 }
 </script>
 

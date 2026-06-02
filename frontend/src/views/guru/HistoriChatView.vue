@@ -48,14 +48,14 @@
           <label class="form-label">Class</label>
           <select class="select" v-model="historiStore.filterClass" id="filter-class-histori">
             <option value="">All Classes</option>
-            <option v-for="c in historiStore.classOptions" :key="c.id" :value="c.name">{{ c.name }}</option>
+            <option v-for="c in historiStore.classOptions" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select>
         </div>
         <div class="filter-item">
           <label class="form-label">Subject</label>
           <select class="select" v-model="historiStore.filterSubject" id="filter-subject-histori">
             <option value="">All Subjects</option>
-            <option v-for="s in historiStore.subjects" :key="s.id" :value="s.name">{{ s.name }}</option>
+            <option v-for="s in historiStore.subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
           </select>
         </div>
         <div class="filter-item">
@@ -146,13 +146,30 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { useHistoriStore } from '@/stores/histori'
 import ChatDetailModal from '@/components/histori/ChatDetailModal.vue'
 import PaginationBar from '@/components/shared/PaginationBar.vue'
 
 const historiStore = useHistoriStore()
 const toast = ref({ show: false, message: '' })
+
+onMounted(() => {
+  historiStore.fetchFilterOptions()
+  historiStore.fetchHistory()
+})
+
+watch(
+  () => [
+    historiStore.filterStudent,
+    historiStore.filterClass,
+    historiStore.filterSubject,
+    historiStore.filterDate
+  ],
+  () => {
+    historiStore.fetchHistory(1)
+  }
+)
 
 function viewDetail(chatId) {
   historiStore.viewDetail(chatId)

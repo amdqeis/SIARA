@@ -21,28 +21,28 @@
       <StatCard
         id="stat-kelas"
         label="TOTAL KELAS DIAJAR"
-        :value="dashboardStore.stats.total_kelas"
+        :value="dashboardStore.stats.total_kelas || 0"
         :icon="icons.kelas"
         icon-bg="var(--color-primary-50)"
       />
       <StatCard
         id="stat-mapel"
         label="TOTAL MATA PELAJARAN"
-        :value="dashboardStore.stats.total_mapel"
+        :value="dashboardStore.stats.total_mapel || 0"
         :icon="icons.mapel"
         icon-bg="var(--color-primary-50)"
       />
       <StatCard
         id="stat-modul"
         label="MODUL DIUPLOAD"
-        :value="dashboardStore.stats.total_modul"
+        :value="dashboardStore.stats.total_modul || 0"
         :icon="icons.modul"
         icon-bg="var(--color-primary-50)"
       />
       <StatCard
         id="stat-chat"
         label="CHAT SISWA (HARI INI)"
-        :value="dashboardStore.stats.total_chat_today"
+        :value="dashboardStore.stats.total_chat_today || 0"
         :icon="icons.chat"
         icon-bg="var(--color-primary-50)"
       />
@@ -79,7 +79,7 @@
       <!-- Right Column -->
       <div class="dashboard-right">
         <!-- Homeroom Panel -->
-        <HomeroomPanel :homeroom="dashboardStore.homeroom" />
+        <HomeroomPanel v-if="dashboardStore.homeroom" :homeroom="dashboardStore.homeroom" />
         
         <!-- Activity Panel -->
         <ActivityPanel

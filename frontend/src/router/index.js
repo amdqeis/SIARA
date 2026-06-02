@@ -1,11 +1,19 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import StudentLayout from '../layouts/StudentLayout.vue'
+import { useAuthStore } from '@/stores/auth'
 
 const routes = [
-  // Redirect Root to Teacher Dashboard
+  // Login page
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('@/views/LoginView.vue'),
+    meta: { title: 'Login — Learning Arrafi', guest: true }
+  },
+
+  // Root redirect — handled by navigation guard based on role
   {
     path: '/',
-    redirect: '/guru/dashboard'
+    redirect: '/login'
   },
 
   // Teacher (Guru) Routes
@@ -13,6 +21,7 @@ const routes = [
     path: '/guru',
     component: () => import('@/layouts/AppLayout.vue'),
     redirect: '/guru/dashboard',
+    meta: { requiresAuth: true, roles: ['teacher'] },
     children: [
       {
         path: 'dashboard',
@@ -44,26 +53,27 @@ const routes = [
   // Student (Siswa) Routes
   {
     path: '/siswa',
-    component: StudentLayout,
+    component: () => import('@/layouts/StudentLayout.vue'),
     redirect: '/siswa/dashboard',
+    meta: { requiresAuth: true, roles: ['student'] },
     children: [
       {
         path: 'dashboard',
         name: 'student-dashboard',
-        component: () => import('../views/student/DashboardView.vue'),
-        meta: { title: 'Dashboard — Emerald AI' }
+        component: () => import('@/views/student/DashboardView.vue'),
+        meta: { title: 'Dashboard — Learning Arrafi' }
       },
       {
         path: 'chat',
         name: 'student-chat',
-        component: () => import('../views/student/ChatView.vue'),
-        meta: { title: 'Chat AI — Emerald AI' }
+        component: () => import('@/views/student/ChatView.vue'),
+        meta: { title: 'Chat AI — Learning Arrafi' }
       },
       {
         path: 'riwayat',
         name: 'student-riwayat',
-        component: () => import('../views/student/RiwayatChatView.vue'),
-        meta: { title: 'Riwayat Chat — Emerald AI' }
+        component: () => import('@/views/student/RiwayatChatView.vue'),
+        meta: { title: 'Riwayat Chat — Learning Arrafi' }
       }
     ]
   },
@@ -73,6 +83,7 @@ const routes = [
     path: '/admin',
     component: () => import('@/layouts/AdminLayout.vue'),
     redirect: '/admin/dashboard',
+    meta: { requiresAuth: true, roles: ['admin'] },
     children: [
       {
         path: 'dashboard',
@@ -111,6 +122,12 @@ const routes = [
         meta: { title: 'Monitoring — EduAI Admin' }
       }
     ]
+  },
+
+  // 404 Catch-all
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/login'
   }
 ]
 
@@ -119,12 +136,46 @@ const router = createRouter({
   routes
 })
 
+// Navigation Guard
 router.beforeEach((to, from, next) => {
-  if (to.meta && to.meta.title) {
-    document.title = to.meta.title.includes('—') ? to.meta.title : `${to.meta.title} - Educator AI`
+  // Set document title
+  if (to.meta?.title) {
+    document.title = to.meta.title.includes('—') ? to.meta.title : `${to.meta.title} - Learning Arrafi`
   } else {
-    document.title = 'Educator AI'
+    document.title = 'Learning Arrafi'
   }
+
+  const authStore = useAuthStore()
+  const isAuthenticated = authStore.isAuthenticated
+  const userRole = authStore.userRole
+
+  // Guest-only pages (login) — redirect to dashboard if already logged in
+  if (to.meta?.guest && isAuthenticated) {
+    const redirectMap = { admin: '/admin/dashboard', teacher: '/guru/dashboard', student: '/siswa/dashboard' }
+    return next(redirectMap[userRole] || '/')
+  }
+
+  // Find the closest route (or parent) that requires auth
+  const requiresAuth = to.matched.some(record => record.meta.requiresAuth)
+
+  if (requiresAuth) {
+    // Not logged in → go to login
+    if (!isAuthenticated) {
+      return next({ path: '/login', query: { redirect: to.fullPath } })
+    }
+
+    // Check role access — find the closest route with roles defined
+    const allowedRoles = to.matched
+      .filter(record => record.meta.roles)
+      .flatMap(record => record.meta.roles)
+
+    if (allowedRoles.length > 0 && !allowedRoles.includes(userRole)) {
+      // User doesn't have permission — redirect to their own dashboard
+      const redirectMap = { admin: '/admin/dashboard', teacher: '/guru/dashboard', student: '/siswa/dashboard' }
+      return next(redirectMap[userRole] || '/login')
+    }
+  }
+
   next()
 })
 

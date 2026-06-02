@@ -1,12 +1,14 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { mockModules, mockSubjects, mockClassOptions } from '@/api/mockData'
+import * as modulesApi from '@/api/modules'
+import { listSubjects, listClasses } from '@/api/admin'
 
 export const useModulStore = defineStore('modul', () => {
-  const modules = ref([...mockModules])
-  const subjects = ref(mockSubjects)
-  const classOptions = ref(mockClassOptions)
+  const modules = ref([])
+  const subjects = ref([])
+  const classOptions = ref([])
   const loading = ref(false)
+  const error = ref(null)
 
   // Filters
   const filterClass = ref('')
@@ -14,41 +16,75 @@ export const useModulStore = defineStore('modul', () => {
   const filterStatus = ref('')
   const searchQuery = ref('')
 
-  // Pagination
+  // Pagination (from backend)
   const currentPage = ref(1)
-  const perPage = ref(4)
+  const perPage = ref(20)
+  const totalItems = ref(0)
 
-  const filteredModules = computed(() => {
-    let result = [...modules.value]
-    if (filterClass.value) {
-      result = result.filter(m => m.class_name === filterClass.value)
-    }
-    if (filterSubject.value) {
-      result = result.filter(m => m.subject === filterSubject.value)
-    }
-    if (filterStatus.value) {
-      result = result.filter(m => m.status === filterStatus.value)
-    }
-    if (searchQuery.value) {
-      const q = searchQuery.value.toLowerCase()
-      result = result.filter(m =>
-        m.title.toLowerCase().includes(q) ||
-        m.subject.toLowerCase().includes(q)
-      )
-    }
-    return result
-  })
+  const totalPages = computed(() => Math.ceil(totalItems.value / perPage.value))
 
-  const totalFiltered = computed(() => filteredModules.value.length)
-  const totalPages = computed(() => Math.ceil(totalFiltered.value / perPage.value))
+  // For teacher modules, we use the paginated result directly
+  const paginatedModules = computed(() => modules.value)
 
-  const paginatedModules = computed(() => {
-    const start = (currentPage.value - 1) * perPage.value
-    return filteredModules.value.slice(start, start + perPage.value)
-  })
+  async function fetchModules(page = 1) {
+    loading.value = true
+    error.value = null
+    try {
+      const params = {
+        page,
+        page_size: perPage.value
+      }
+      if (filterStatus.value) params.status = filterStatus.value
+      if (filterClass.value) params.class_id = filterClass.value
+      if (filterSubject.value) params.subject_id = filterSubject.value
+
+      const data = await modulesApi.listTeacherModules(params)
+
+      if (data?.items) {
+        modules.value = data.items
+        totalItems.value = data.total || data.items.length
+        currentPage.value = data.page || page
+      } else if (Array.isArray(data)) {
+        modules.value = data
+        totalItems.value = data.length
+      }
+    } catch (err) {
+      error.value = err.message
+      console.error('Fetch modules failed:', err)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function fetchFilterOptions() {
+    try {
+      const { getMyTeachingAssignments } = await import('@/api/auth')
+      const assignments = await getMyTeachingAssignments()
+      
+      const uniqueClasses = {}
+      const uniqueSubjects = {}
+      
+      if (Array.isArray(assignments)) {
+        assignments.forEach(a => {
+          if (a.class_id && a.class_name) {
+            uniqueClasses[a.class_id] = { id: a.class_id, name: a.class_name }
+          }
+          if (a.subject_id && a.subject_name) {
+            uniqueSubjects[a.subject_id] = { id: a.subject_id, name: a.subject_name }
+          }
+        })
+      }
+      
+      classOptions.value = Object.values(uniqueClasses)
+      subjects.value = Object.values(uniqueSubjects)
+    } catch (err) {
+      console.error('Failed to fetch teaching assignments:', err)
+    }
+  }
 
   function setPage(page) {
     currentPage.value = page
+    fetchModules(page)
   }
 
   function resetFilters() {
@@ -57,27 +93,46 @@ export const useModulStore = defineStore('modul', () => {
     filterStatus.value = ''
     searchQuery.value = ''
     currentPage.value = 1
+    fetchModules(1)
   }
 
-  function addModule(mod) {
-    const newModule = {
-      ...mod,
-      id: Date.now(),
-      updated_at: 'Baru saja',
-      created_at: new Date().toISOString().slice(0, 10)
-    }
-    modules.value.unshift(newModule)
-  }
-
-  function updateModule(id, data) {
-    const idx = modules.value.findIndex(m => m.id === id)
-    if (idx !== -1) {
-      modules.value[idx] = { ...modules.value[idx], ...data, updated_at: 'Baru saja' }
+  async function addModule(moduleData, file) {
+    loading.value = true
+    try {
+      await modulesApi.createTeacherModule(moduleData, file)
+      await fetchModules(currentPage.value)
+    } catch (err) {
+      error.value = err.message
+      throw err
+    } finally {
+      loading.value = false
     }
   }
 
-  function deleteModule(id) {
-    modules.value = modules.value.filter(m => m.id !== id)
+  async function updateModule(id, moduleData, file = null) {
+    loading.value = true
+    try {
+      await modulesApi.updateTeacherModule(id, moduleData, file)
+      await fetchModules(currentPage.value)
+    } catch (err) {
+      error.value = err.message
+      throw err
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function deleteModule(id) {
+    loading.value = true
+    try {
+      await modulesApi.deleteTeacherModule(id)
+      await fetchModules(currentPage.value)
+    } catch (err) {
+      error.value = err.message
+      throw err
+    } finally {
+      loading.value = false
+    }
   }
 
   return {
@@ -85,16 +140,18 @@ export const useModulStore = defineStore('modul', () => {
     subjects,
     classOptions,
     loading,
+    error,
     filterClass,
     filterSubject,
     filterStatus,
     searchQuery,
     currentPage,
     perPage,
-    filteredModules,
-    totalFiltered,
+    totalItems,
     totalPages,
     paginatedModules,
+    fetchModules,
+    fetchFilterOptions,
     setPage,
     resetFilters,
     addModule,

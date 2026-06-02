@@ -268,86 +268,52 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useHistoriStore } from '@/stores/histori'
+import { listStudentSubjects } from '@/api/chat'
 
 const router = useRouter()
+const historiStore = useHistoriStore()
 
 const searchQuery = ref('')
 const activeTab = ref('semua')
 const viewMode = ref('list')
 const showFilter = ref(false)
+const subjects = ref([])
 
-// Pagination state
-const currentPage = ref(1)
-const itemsPerPage = 5
-
-const tabs = [
-  { id: 'semua', label: 'Semua' },
-  { id: 'kimia', label: 'Kimia' },
-  { id: 'matematika', label: 'Matematika' },
-  { id: 'biologi', label: 'Biologi' },
-  { id: 'fisika', label: 'Fisika' },
-  { id: 'sejarah', label: 'Sejarah' }
-]
-
-// Raw subjects pool for mock data generation
-const subjectPool = [
-  { subject: 'Kimia', subjectSlug: 'kimia', topics: ['Struktur Atom & Ikatan', 'Reaksi Redoks', 'Senyawa Karbon', 'Elektrokimia', 'Asam & Basa', 'Kimia Nuklir', 'Koloid', 'Termokimia'] },
-  { subject: 'Matematika', subjectSlug: 'matematika', topics: ['Integral Tentu & Aplikasi', 'Limit Fungsi', 'Turunan', 'Persamaan Kuadrat', 'Matriks', 'Vektor', 'Statistika', 'Trigonometri'] },
-  { subject: 'Biologi', subjectSlug: 'biologi', topics: ['Sistem Pencernaan Manusia', 'Genetika Mendel', 'Ekosistem', 'Sel & Jaringan', 'Evolusi', 'Metabolisme', 'Sistem Saraf', 'Bioteknologi'] },
-  { subject: 'Fisika', subjectSlug: 'fisika', topics: ['Hukum Newton', 'Termodinamika', 'Gelombang Cahaya', 'Listrik Dinamis', 'Momentum', 'Usaha & Energi', 'Optik Geometri', 'Relativitas'] },
-  { subject: 'Sejarah', subjectSlug: 'sejarah', topics: ['Revolusi Industri', 'Perang Dunia II', 'Kemerdekaan Indonesia', 'Kerajaan Majapahit', 'Kolonialisme', 'Reformasi 1998', 'Perang Dingin', 'Renaissance'] }
-]
-
-const dates = [
-  'Hari ini, 10:45 AM', 'Kemarin, 14:20 PM', '12 Okt, 09:15 AM', '10 Okt, 16:30 PM',
-  '08 Okt, 19:00 PM', '06 Okt, 08:30 AM', '04 Okt, 11:00 AM', '02 Okt, 15:45 PM',
-  '30 Sep, 10:00 AM', '28 Sep, 13:00 PM', '26 Sep, 09:00 AM', '24 Sep, 17:30 PM'
-]
-
-const previews = [
-  'Penjelasan mengenai konsep dasar dan penerapannya dalam kehidupan sehari-hari beserta contoh soal yang relevan.',
-  'Latihan soal dengan pembahasan lengkap mencakup berbagai tingkat kesulitan dari mudah hingga tingkat olimpiade.',
-  'Rangkuman materi penting disertai diagram dan grafik untuk memudahkan pemahaman konsep yang abstrak.',
-  'Diskusi mendalam tentang hubungan antar konsep dan bagaimana menerapkannya dalam konteks yang berbeda.',
-  'Membahas penyelesaian soal ujian nasional dan persiapan menghadapi tes standarisasi tingkat nasional.'
-]
-
-// Generate 60 mock history items
-const historyData = ref(
-  Array.from({ length: 60 }, (_, i) => {
-    const s = subjectPool[i % subjectPool.length]
-    const topicIdx = Math.floor(i / subjectPool.length) % s.topics.length
-    return {
-      id: i + 1,
-      subject: s.subject,
-      subjectSlug: s.subjectSlug,
-      topic: s.topics[topicIdx],
-      preview: previews[i % previews.length],
-      date: dates[i % dates.length],
-      isNew: i === 0
-    }
-  })
-)
-
-const filteredHistory = computed(() => {
-  return historyData.value.filter(item => {
-    const matchTab = activeTab.value === 'semua' || item.subjectSlug === activeTab.value
-    const matchSearch = item.topic.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
-      item.preview.toLowerCase().includes(searchQuery.value.toLowerCase())
-    return matchTab && matchSearch
-  })
+// Sync search query to store
+watch(searchQuery, (val) => {
+  historiStore.searchQuery = val
+  historiStore.fetchHistory(1)
 })
 
-const totalPages = computed(() =>
-  Math.max(1, Math.ceil(filteredHistory.value.length / itemsPerPage))
-)
-
-const paginatedHistory = computed(() => {
-  const start = (currentPage.value - 1) * itemsPerPage
-  return filteredHistory.value.slice(start, start + itemsPerPage)
+const tabs = computed(() => {
+  return [
+    { id: 'semua', label: 'Semua' },
+    ...subjects.value.map(s => ({ id: String(s.id), label: s.name }))
+  ]
 })
+
+onMounted(async () => {
+  try {
+    subjects.value = await listStudentSubjects()
+  } catch (err) {
+    console.error('Failed to load student subjects:', err)
+  }
+  historiStore.resetFilters()
+})
+
+const filteredHistory = computed(() => historiStore.chatHistory)
+const paginatedHistory = computed(() =>
+  historiStore.paginatedHistory.map(item => ({
+    ...item,
+    subject: item.subject_name,
+    subjectSlug: item.subject_slug
+  }))
+)
+const totalPages = computed(() => historiStore.totalPages)
+const currentPage = computed(() => historiStore.currentPage)
 
 // Smart page numbers with ellipsis: e.g. 1 2 3 … 12
 const pageNumbers = computed(() => {
@@ -372,17 +338,19 @@ const pageNumbers = computed(() => {
   return pages
 })
 
-// Reset to page 1 when filter or search changes
-watch([activeTab, searchQuery], () => { currentPage.value = 1 })
-
 function goToPage(page) {
-  if (page < 1 || page > totalPages.value) return
-  currentPage.value = page
+  historiStore.setPage(page)
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 function setTab(id) {
   activeTab.value = id
+  if (id === 'semua') {
+    historiStore.filterSubject = ''
+  } else {
+    historiStore.filterSubject = id
+  }
+  historiStore.fetchHistory(1)
 }
 
 function viewSession(item) {
@@ -390,7 +358,6 @@ function viewSession(item) {
 }
 
 function exportPdf(item) {
-  // TODO: call export API
   console.log('Exporting PDF:', item.id)
 }
 </script>

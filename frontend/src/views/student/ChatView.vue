@@ -161,14 +161,25 @@
 
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import {
+  listStudentSubjects,
+  getChatLimit,
+  createChatSession,
+  getChatSession,
+  sendMessage as sendApiMessage
+} from '@/api/chat'
 
 const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
 
 const messagesContainer = ref(null)
 const inputRef = ref(null)
 const inputText = ref('')
 const isTyping = ref(false)
+const loading = ref(false)
 
 const currentDate = new Date().toLocaleDateString('id-ID', {
   weekday: 'long',
@@ -177,45 +188,91 @@ const currentDate = new Date().toLocaleDateString('id-ID', {
   day: 'numeric'
 })
 
-const chatLimit = ref({ remaining: 8, total: 10 })
+const chatLimit = ref({ remaining: 10, total: 10 })
 
 const quotaCircumference = computed(() => 2 * Math.PI * 32)
 const quotaDashOffset = computed(() => {
-  const pct = chatLimit.value.remaining / chatLimit.value.total
+  const remaining = chatLimit.value.remaining ?? 0
+  const total = chatLimit.value.total ?? 10
+  const pct = total > 0 ? remaining / total : 0
   return quotaCircumference.value * (1 - pct)
 })
 
-const subjects = ref([
-  { id: 'kimia', name: 'Kimia' },
-  { id: 'matematika', name: 'Matematika' },
-  { id: 'fisika', name: 'Fisika' },
-  { id: 'biologi', name: 'Biologi' },
-  { id: 'sejarah', name: 'Sejarah' }
-])
+const subjects = ref([])
+const selectedSubject = ref(null)
+const activeSessionId = ref(null)
+const messages = ref([])
 
-const selectedSubject = ref(route.query.subject || 'kimia')
+onMounted(async () => {
+  loading.value = true
+  try {
+    // 1. Fetch subjects and limits
+    const [subjectsData, limitData] = await Promise.all([
+      listStudentSubjects().catch(() => []),
+      getChatLimit().catch(() => ({ remaining: 10, limit_count: 10 }))
+    ])
+    subjects.value = subjectsData
+    chatLimit.value = {
+      remaining: limitData.remaining ?? 10,
+      total: limitData.limit_count ?? 10
+    }
 
-const messages = ref([
-  { id: 1, role: 'ai', content: 'Halo! Aku Asisten AI dari Emerald. Ada materi Kimia atau Matematika yang bikin kamu bingung hari ini?' },
-  { id: 2, role: 'user', content: 'Bisa tolong jelaskan tentang ikatan kovalen polar? Aku masih kurang paham bedanya dengan non-polar.' },
-  {
-    id: 3,
-    role: 'ai',
-    content: `Tentu! Perbedaan utama antara ikatan kovalen polar dan non-polar terletak pada bagaimana elektron ditarik oleh atom-atom yang berikatan.\n\n**Kovalen Polar:** Pasangan elektron ditarik lebih kuat ke salah satu atom karena perbedaan keelektronegatifan yang cukup besar (contoh: H₂O, HCl). Ini menciptakan 'kutub' positif dan negatif.\n\n**Kovalen Non-polar:** Pasangan elektron dibagi secara merata karena atom-atom memiliki keelektronegatifan yang sama atau hampir sama (contoh: O₂, CH₄).`
+    // 2. Determine subject & session
+    if (route.query.session) {
+      activeSessionId.value = Number(route.query.session)
+      const session = await getChatSession(activeSessionId.value)
+      selectedSubject.value = session.subject_id
+      messages.value = (session.messages || []).map(m => ({
+        id: m.id,
+        role: m.sender_type === 'ai' ? 'ai' : 'user',
+        content: m.message
+      }))
+    } else {
+      if (route.query.subject) {
+        // Map string slug back to subject ID or select matching ID
+        const match = subjectsData.find(s => String(s.id) === String(route.query.subject) || s.name.toLowerCase() === String(route.query.subject).toLowerCase())
+        selectedSubject.value = match ? match.id : (subjectsData[0]?.id || null)
+      } else {
+        selectedSubject.value = subjectsData[0]?.id || null
+      }
+      setInitialAIWelcome()
+    }
+  } catch (err) {
+    console.error('Failed to load chat view:', err)
+  } finally {
+    loading.value = false
+    scrollToBottom()
   }
-])
+})
 
-let msgIdCounter = 4
+function setInitialAIWelcome() {
+  const currentSubjName = subjects.value.find(s => s.id === selectedSubject.value)?.name || 'materi'
+  messages.value = [
+    {
+      id: 'welcome',
+      role: 'ai',
+      content: `Halo! Aku Asisten AI dari Emerald. Ada materi **${currentSubjName}** yang bikin kamu bingung hari ini?`
+    }
+  ]
+}
 
 function formatMessage(text) {
+  if (!text) return ''
   return text
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
     .replace(/\n\n/g, '</p><p style="margin-top:10px">')
     .replace(/\n/g, '<br/>')
 }
 
-function selectSubject(id) {
+async function selectSubject(id) {
+  if (selectedSubject.value === id) return
   selectedSubject.value = id
+  activeSessionId.value = null
+  
+  // Clear routing params
+  router.replace({ path: '/siswa/chat', query: { subject: id } })
+  setInitialAIWelcome()
+  await scrollToBottom()
 }
 
 function autoResize(e) {
@@ -228,8 +285,8 @@ async function sendMessage() {
   const text = inputText.value.trim()
   if (!text || isTyping.value || chatLimit.value.remaining === 0) return
 
-  // Add user message
-  messages.value.push({ id: msgIdCounter++, role: 'user', content: text })
+  // Add user message locally
+  messages.value.push({ id: Date.now(), role: 'user', content: text })
   inputText.value = ''
 
   if (inputRef.value) {
@@ -238,21 +295,42 @@ async function sendMessage() {
 
   await scrollToBottom()
 
-  // Simulate AI response
   isTyping.value = true
-  chatLimit.value.remaining = Math.max(0, chatLimit.value.remaining - 1)
+  try {
+    // If no active session, create one
+    if (!activeSessionId.value) {
+      const currentSubjName = subjects.value.find(s => s.id === selectedSubject.value)?.name || 'Sesi Belajar'
+      const newSession = await createChatSession(selectedSubject.value)
+      activeSessionId.value = newSession.id
+      router.replace({ path: '/siswa/chat', query: { session: newSession.id } })
+    }
 
-  await scrollToBottom()
+    const res = await sendApiMessage(activeSessionId.value, text)
+    if (res.answer) {
+      messages.value.push({
+        id: res.answer.id,
+        role: 'ai',
+        content: res.answer.message
+      })
+    }
 
-  setTimeout(async () => {
-    isTyping.value = false
+    // Refresh limits
+    const limitData = await getChatLimit()
+    chatLimit.value = {
+      remaining: limitData.remaining ?? 10,
+      total: limitData.limit_count ?? 10
+    }
+  } catch (err) {
+    console.error(err)
     messages.value.push({
-      id: msgIdCounter++,
+      id: Date.now() + 1,
       role: 'ai',
-      content: `Pertanyaan bagus tentang **${selectedSubject.value}**! Berdasarkan modul yang tersedia, berikut penjelasannya...\n\nIni adalah jawaban simulasi dari Asisten AI. Data sebenarnya akan diambil dari modul yang telah diunggah guru.`
+      content: `Maaf, terjadi kesalahan saat menghubungi asisten AI: **${err.message || 'Error'}**`
     })
+  } finally {
+    isTyping.value = false
     await scrollToBottom()
-  }, 1800)
+  }
 }
 
 function capitalize(str) {
@@ -265,10 +343,6 @@ async function scrollToBottom() {
     messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
   }
 }
-
-onMounted(() => {
-  scrollToBottom()
-})
 </script>
 
 <style scoped>

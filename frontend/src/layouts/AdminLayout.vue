@@ -197,20 +197,19 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLayoutStore } from '@/stores/layout'
+import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
 const route = useRoute()
 const layoutStore = useLayoutStore()
+const authStore = useAuthStore()
 
-const admin = {
-  name: 'Alex Rivera',
-  role: 'Administrator',
-  email: 'alex.rivera@eduai.sch.id'
-}
+const admin = computed(() => ({
+  name: authStore.userName || 'Administrator',
+  role: authStore.userRole ? authStore.userRole.charAt(0).toUpperCase() + authStore.userRole.slice(1) : 'Administrator'
+}))
 
-const adminInitials = computed(() =>
-  admin.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
-)
+const adminInitials = computed(() => authStore.userInitials)
 
 const searchPlaceholder = computed(() => {
   const map = {
@@ -223,9 +222,11 @@ const searchPlaceholder = computed(() => {
   return map[route.path] || 'Cari...'
 })
 
-function handleLogout() {
-  router.push('/')
+async function handleLogout() {
+  await authStore.logout()
+  router.push('/login')
 }
+
 </script>
 
 <style scoped>

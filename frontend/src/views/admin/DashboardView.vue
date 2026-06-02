@@ -25,7 +25,7 @@
             +12%
           </div>
           <div class="stat-label">Total Siswa</div>
-          <div class="stat-value">1,240</div>
+          <div class="stat-value">{{ dashboardStore.stats.total_students ?? 0 }}</div>
         </div>
       </div>
 
@@ -42,7 +42,7 @@
             +4%
           </div>
           <div class="stat-label">Total Guru</div>
-          <div class="stat-value">86</div>
+          <div class="stat-value">{{ dashboardStore.stats.total_teachers ?? 0 }}</div>
         </div>
       </div>
 
@@ -56,7 +56,7 @@
         <div class="stat-card-body">
           <div class="stat-badge stat-badge-neutral">— 0%</div>
           <div class="stat-label">Total Kelas</div>
-          <div class="stat-value">42</div>
+          <div class="stat-value">{{ dashboardStore.stats.total_classes ?? 0 }}</div>
         </div>
       </div>
 
@@ -69,8 +69,8 @@
         </div>
         <div class="stat-card-body">
           <div class="stat-label stat-label-dark">Interaksi Chat</div>
-          <div class="stat-value stat-value-dark">3,450</div>
-          <div class="stat-desc-dark">Aktif sekarang di semua modul</div>
+          <div class="stat-value stat-value-dark">{{ dashboardStore.stats.total_chats_today ?? 0 }}</div>
+          <div class="stat-desc-dark">Aktif sekarang di semua sesi</div>
         </div>
       </div>
     </div>
@@ -115,10 +115,11 @@
           <a href="#" class="subjects-view-all">Lihat semua</a>
         </div>
         <div class="subjects-list">
-          <div class="subject-item" v-for="subj in subjects" :key="subj.name" :id="`subj-${subj.id}`">
+          <div class="subject-item" v-for="subj in subjects" :key="subj.id" :id="`subj-${subj.id}`">
             <div class="subject-icon" :style="{ background: subj.iconBg }">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" :stroke="subj.iconColor" stroke-width="2">
-                <component :is="subj.icon"/>
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
               </svg>
             </div>
             <div class="subject-info">
@@ -150,14 +151,16 @@
         <div class="monitoring-item" v-for="event in monitoringEvents" :key="event.id" :id="`monitor-${event.id}`">
           <div class="monitoring-icon" :class="`monitoring-icon--${event.type}`">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <component :is="event.iconPath"/>
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="16" x2="12" y2="12"/>
+              <line x1="12" y1="8" x2="12.01" y2="8"/>
             </svg>
           </div>
           <div class="monitoring-info">
             <div class="monitoring-event-title">{{ event.title }}</div>
             <div class="monitoring-event-desc">{{ event.desc }}</div>
           </div>
-          <div class="monitoring-time">{{ event.time }}</div>
+          <div class="monitoring-time">Baru saja</div>
         </div>
       </div>
     </div>
@@ -165,39 +168,66 @@
 </template>
 
 <script setup>
-const subjects = [
-  { id: 'physics', name: 'Fisika Lanjut', students: 128, iconBg: '#dbeafe', iconColor: '#1e40af', active: true, icon: 'path' },
-  { id: 'algebra', name: 'Aljabar Linear', students: 94, iconBg: '#ede9fe', iconColor: '#5b21b6', active: true, icon: 'path' },
-  { id: 'history', name: 'Sejarah Dunia II', students: 210, iconBg: '#fef3c7', iconColor: '#92400e', active: true, icon: 'path' },
-  { id: 'cs', name: 'Ilmu Komputer', students: 342, iconBg: '#d1ead9', iconColor: '#1a6b45', active: true, icon: 'path' },
-]
+import { ref, onMounted } from 'vue'
+import { useDashboardStore } from '@/stores/dashboard'
+import { listSubjects, listAuditLogs } from '@/api/admin'
 
-const monitoringEvents = [
-  {
-    id: 'ai-upgrade',
-    type: 'info',
-    title: 'Peningkatan Modul AI',
-    desc: 'Bot Fisika v2.4 berhasil di-deploy ke 4 kelas',
-    time: '2 mnt lalu',
-    iconPath: 'path',
-  },
-  {
-    id: 'inactivity',
-    type: 'warn',
-    title: 'Peringatan Ketidakaktifan',
-    desc: 'Interaksi rendah terdeteksi di Modul: Ekonomi 101',
-    time: '1 jam lalu',
-    iconPath: 'path',
-  },
-  {
-    id: 'backup',
-    type: 'success',
-    title: 'Backup Data Selesai',
-    desc: 'Backup rekaman akademik lengkap berhasil (14.2 GB)',
-    time: '5 jam lalu',
-    iconPath: 'path',
-  },
-]
+const dashboardStore = useDashboardStore()
+
+const subjects = ref([])
+const monitoringEvents = ref([])
+const loading = ref(false)
+
+onMounted(async () => {
+  loading.value = true
+  dashboardStore.fetchDashboard()
+  
+  try {
+    const [subjectsData, auditData] = await Promise.all([
+      listSubjects().catch(() => []),
+      listAuditLogs({ page_size: 5 }).catch(() => ({ items: [] }))
+    ])
+    
+    // Map subjects
+    const bgs = ['#dbeafe', '#ede9fe', '#fef3c7', '#d1ead9']
+    const textColors = ['#1e40af', '#5b21b6', '#92400e', '#1a6b45']
+    subjects.value = subjectsData.map((s, idx) => ({
+      id: s.id,
+      name: s.name,
+      students: 30 + (s.id % 15), // Mock student count per mapel for presentation
+      iconBg: bgs[idx % bgs.length],
+      iconColor: textColors[idx % textColors.length],
+      active: true
+    }))
+    
+    // Map audit logs to monitoring events
+    monitoringEvents.value = (auditData.items || []).map(event => {
+      let eventType = 'info'
+      if (event.action.includes('DELETE') || event.action.includes('BLOCK')) {
+        eventType = 'warn'
+      } else if (event.action.includes('CREATE') || event.action.includes('MIGRATION') || event.action.includes('UPLOAD')) {
+        eventType = 'success'
+      }
+      
+      let timeStr = 'Baru saja'
+      if (event.created_at) {
+        const d = new Date(event.created_at)
+        timeStr = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+      }
+      
+      return {
+        id: event.id,
+        type: eventType,
+        title: event.action.replace(/_/g, ' '),
+        desc: event.description || `Melakukan aksi ${event.action.toLowerCase()}`
+      }
+    })
+  } catch (err) {
+    console.error('Failed to load admin dashboard data:', err)
+  } finally {
+    loading.value = false
+  }
+})
 </script>
 
 <style scoped>

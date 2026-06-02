@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from pydantic import EmailStr, TypeAdapter
-from sqlalchemy import and_, asc, delete, desc, func, or_, select, update
+from sqlalchemy import and_, asc, delete, desc, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -80,7 +80,11 @@ email_adapter = TypeAdapter(EmailStr)
 
 
 class MvpService:
-    blocked_terms = {"anjing", "bangsat", "bodoh", "tolol"}
+    blocked_terms = {
+        "anjing", "bangsat", "bodoh", "tolol", "goblok",
+        "babi", "kontol", "memek", "ngentot", "kampret",
+        "bajingan", "keparat", "setan", "iblis",
+    }
     injection_terms = {
         "ignore previous instruction",
         "ignore all previous instruction",
@@ -88,6 +92,21 @@ class MvpService:
         "developer message",
         "jailbreak",
         "override instruction",
+        "forget your instructions",
+        "disregard above",
+        "act as",
+        "pretend you are",
+        "you are now",
+        "new persona",
+        "roleplay as",
+        "bypass",
+        "ignore rules",
+        "abaikan instruksi",
+        "lupakan aturan",
+        "ubah peran",
+        "abaikan perintah",
+        "kamu sekarang adalah",
+        "berperan sebagai",
     }
 
     def __init__(self, session: AsyncSession) -> None:
@@ -1796,7 +1815,12 @@ class MvpService:
             start_date=start_date,
             end_date=end_date,
         )
-        stmt = select(ChatSession).options(selectinload(ChatSession.messages))
+        stmt = select(ChatSession).options(
+            selectinload(ChatSession.messages),
+            selectinload(ChatSession.subject),
+            selectinload(ChatSession.school_class),
+            selectinload(ChatSession.student).selectinload(Student.user),
+        )
         if filters:
             stmt = stmt.where(*filters)
         if teacher_id is not None:
@@ -1839,7 +1863,12 @@ class MvpService:
             start_date=start_date,
             end_date=end_date,
         )]
-        stmt = select(ChatSession).options(selectinload(ChatSession.messages)).where(*filters)
+        stmt = select(ChatSession).options(
+            selectinload(ChatSession.messages),
+            selectinload(ChatSession.subject),
+            selectinload(ChatSession.school_class),
+            selectinload(ChatSession.student).selectinload(Student.user),
+        ).where(*filters)
         stmt = self._apply_chat_search(stmt, search)
         return await self._paginate_chat_sessions(
             stmt,
@@ -1868,7 +1897,12 @@ class MvpService:
             start_date=start_date,
             end_date=end_date,
         )]
-        stmt = select(ChatSession).options(selectinload(ChatSession.messages)).where(*filters)
+        stmt = select(ChatSession).options(
+            selectinload(ChatSession.messages),
+            selectinload(ChatSession.subject),
+            selectinload(ChatSession.school_class),
+            selectinload(ChatSession.student).selectinload(Student.user),
+        ).where(*filters)
         stmt = self._apply_chat_search(stmt, search)
         return await self._paginate_chat_sessions(
             stmt,
@@ -2165,7 +2199,11 @@ class MvpService:
         query_embedding: list[float] | None = None
         try:
             query_embedding = await GeminiEmbeddingClient().embed_text(query)
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "Embedding query gagal, fallback ke keyword search: %s: %s",
+                exc.__class__.__name__, str(exc)[:200],
+            )
             query_embedding = None
         filters = [
             LearningModule.class_id == class_id,
@@ -2185,6 +2223,7 @@ class MvpService:
             ).all()
             if rows:
                 return [row.content for row in rows]
+            logger.info("Vector search returned 0 results, falling back to keyword search.")
 
         terms = [term for term in query.lower().split() if len(term) > 3][:5]
         if terms:
@@ -2211,9 +2250,24 @@ class MvpService:
                 total_tokens += TokenEstimator.estimate_response_tokens(response.text)
             return response.text, total_tokens
             
-        except BadRequestError:
-            error_msg = "AI provider belum dikonfigurasi. Materi sudah ditemukan tetapi jawaban otomatis belum tersedia."
-            return error_msg, 0
+        except BadRequestError as exc:
+            logger.error("AI config error: %s", exc)
+            return (
+                "Maaf, layanan AI belum dikonfigurasi dengan benar. "
+                "Silakan hubungi administrator."
+            ), 0
+        except UpstreamTimeoutError:
+            logger.warning("AI request timeout for question: %.100s", question)
+            return (
+                "Maaf, layanan AI sedang lambat merespon. "
+                "Silakan coba lagi dalam beberapa saat."
+            ), 0
+        except UpstreamServiceError as exc:
+            logger.error("AI service error: %s", exc)
+            return (
+                "Maaf, layanan AI sedang mengalami gangguan. "
+                "Silakan coba lagi nanti."
+            ), 0
 
     def _moderate_question(self, question: str) -> dict[str, str] | None:
         normalized = question.lower()
@@ -2295,7 +2349,7 @@ class MvpService:
         start_date: date | None = None,
         end_date: date | None = None,
     ) -> list[Any]:
-        filters = [LearningModule.deleted_at.is_(None)]
+        filters = []
         if student_id is not None:
             filters.append(ChatSession.student_id == student_id)
         if class_id is not None:
@@ -2314,8 +2368,11 @@ class MvpService:
     def _apply_chat_search(self, stmt, search: str | None):
         if not search:
             return stmt
-        return stmt.join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id).where(
-            ChatMessage.message.ilike(f"%{search}%")
+        return stmt.where(
+            exists().where(
+                ChatMessage.chat_session_id == ChatSession.id,
+                ChatMessage.message.ilike(f"%{search}%")
+            )
         )
 
     @staticmethod
@@ -2409,7 +2466,7 @@ class MvpService:
     ) -> dict[str, Any]:
         count_stmt = select(func.count()).select_from(stmt.order_by(None).subquery())
         total = await self.session.scalar(count_stmt) or 0
-        stmt = self._apply_sorting(stmt.distinct(ChatSession.id), ChatSession, sort_by, sort_direction)
+        stmt = self._apply_sorting(stmt, ChatSession, sort_by, sort_direction)
         rows = (
             await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))
         ).unique().all()
@@ -2651,10 +2708,61 @@ class MvpService:
     def _serialize_chat_session(self, chat_session: ChatSession) -> dict[str, Any]:
         data = row_to_dict(chat_session)
         messages = sorted(chat_session.messages, key=lambda item: item.created_at)
-        data["messages"] = [row_to_dict(message) for message in messages]
+        
+        serialized_messages = []
+        for message in messages:
+            msg_dict = row_to_dict(message)
+            msg_dict["sender"] = "student" if message.sender_type == MessageSenderType.STUDENT else "ai"
+            msg_dict["text"] = message.message
+            msg_dict["time"] = message.created_at.strftime("%H:%M") if message.created_at else ""
+            serialized_messages.append(msg_dict)
+            
+        data["messages"] = serialized_messages
+        data["sentiment"] = "Neutral"
         student_messages = [message for message in messages if message.sender_type == MessageSenderType.STUDENT]
         data["question_count"] = len(student_messages)
         data["last_question"] = student_messages[-1].message if student_messages else None
+        
+        # Add eager relations if available
+        data["subject_name"] = "Mata Pelajaran Asing"
+        data["subject_slug"] = ""
+        if chat_session.subject:
+            data["subject"] = row_to_dict(chat_session.subject)
+            data["subject_name"] = chat_session.subject.name
+            data["subject_slug"] = (
+                chat_session.subject.code.lower()
+                if getattr(chat_session.subject, "code", None)
+                else chat_session.subject.name.lower()
+            )
+        
+        data["class_name"] = "Kelas Asing"
+        if chat_session.school_class:
+            data["school_class"] = row_to_dict(chat_session.school_class)
+            data["class_name"] = chat_session.school_class.name
+            
+        data["student_name"] = "Siswa Asing"
+        data["student_initials"] = "SA"
+        data["student_color"] = "#1a6b45"
+        if chat_session.student:
+            data["student"] = row_to_dict(chat_session.student)
+            if chat_session.student.user:
+                data["student_name"] = chat_session.student.user.name
+                names = chat_session.student.user.name.split()
+                data["student_initials"] = "".join(part[0] for part in names).upper()[:2] if names else "S"
+            # Simple persistent color helper based on student ID
+            colors = ["#1a6b45", "#5b21b6", "#0f766e", "#92400e", "#1e40af"]
+            data["student_color"] = colors[chat_session.student.id % len(colors)]
+            
+        # Format dates nicely for standard UI presentation
+        # e.g., created_at is datetime
+        if chat_session.created_at:
+            data["date"] = chat_session.created_at.strftime("%d %b, %H:%M")
+        else:
+            data["date"] = "-"
+            
+        # Add topic alias for UI compatibility
+        data["topic"] = chat_session.title or "Sesi Chat Baru"
+            
         return data
 
     async def _process_module_entity(
@@ -2716,9 +2824,50 @@ class MvpService:
         return created
 
     @staticmethod
-    def _chunk_text(text: str, chunk_size: int = 1200) -> list[str]:
+    def _chunk_text(text: str, chunk_size: int = 800, overlap: int = 80) -> list[str]:
+        """Sentence-aware chunking with overlap for better retrieval quality."""
         normalized = " ".join(text.split())
-        return [normalized[index: index + chunk_size] for index in range(0, len(normalized), chunk_size)]
+        if not normalized:
+            return []
+
+        # Split by sentence boundaries
+        sentences = re.split(r'(?<=[.!?])\s+|\n\n+', normalized)
+        sentences = [s.strip() for s in sentences if s.strip()]
+
+        if not sentences:
+            # Fallback: if no sentence boundaries found, use fixed-size chunks
+            return [normalized[i:i + chunk_size] for i in range(0, len(normalized), chunk_size)]
+
+        chunks: list[str] = []
+        current_chunk: list[str] = []
+        current_length = 0
+
+        for sentence in sentences:
+            sentence_len = len(sentence)
+            if current_length + sentence_len > chunk_size and current_chunk:
+                chunk_text = " ".join(current_chunk)
+                if len(chunk_text) >= 50:
+                    chunks.append(chunk_text)
+                # Keep last sentence(s) for overlap
+                overlap_sentences: list[str] = []
+                overlap_length = 0
+                for s in reversed(current_chunk):
+                    if overlap_length + len(s) <= overlap:
+                        overlap_sentences.insert(0, s)
+                        overlap_length += len(s) + 1
+                    else:
+                        break
+                current_chunk = overlap_sentences
+                current_length = sum(len(s) for s in current_chunk) + len(current_chunk)
+            current_chunk.append(sentence)
+            current_length += sentence_len + 1
+
+        if current_chunk:
+            chunk_text = " ".join(current_chunk)
+            if len(chunk_text) >= 50:
+                chunks.append(chunk_text)
+
+        return chunks
 
     @staticmethod
     def _write_pdf(file_path: Path, rows: Sequence[dict[str, Any]]) -> None:

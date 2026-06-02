@@ -53,13 +53,13 @@
           Filter berdasarkan Kelas
         </button>
         <div class="table-pagination-info">
-          Menampilkan 1–10 dari {{ currentTabData.total }}
-          <button class="pagination-btn" id="btn-prev-page">
+          Menampilkan {{ totalUsers > 0 ? (currentPage - 1) * 10 + 1 : 0 }}–{{ Math.min(currentPage * 10, totalUsers) }} dari {{ totalUsers }}
+          <button class="pagination-btn" id="btn-prev-page" @click="prevPage" :disabled="currentPage === 1">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="15 18 9 12 15 6"/>
             </svg>
           </button>
-          <button class="pagination-btn" id="btn-next-page">
+          <button class="pagination-btn" id="btn-next-page" @click="nextPage" :disabled="currentPage * 10 >= totalUsers">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="9 18 15 12 9 6"/>
             </svg>
@@ -186,43 +186,92 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
+import { listStudents, listTeachers } from '@/api/admin'
 
 const activeTab = ref('siswa')
 const showAddModal = ref(false)
+const users = ref([])
+const totalUsers = ref(0)
+const currentPage = ref(1)
+const loading = ref(false)
 
-const tabs = [
-  { key: 'siswa', label: 'Siswa', count: 1240 },
-  { key: 'guru', label: 'Guru', count: 84 },
-  { key: 'staff', label: 'Staff', count: null },
-]
+const tabs = computed(() => [
+  { key: 'siswa', label: 'Siswa', count: activeTab.value === 'siswa' ? totalUsers.value : null },
+  { key: 'guru', label: 'Guru', count: activeTab.value === 'guru' ? totalUsers.value : null },
+])
 
-const allUsers = {
-  siswa: [
-    { id: 'u1', name: 'Budi Setiadi', studentId: '22019485', email: 'budi.setiadi@eduai.sch.id', role: 'Siswa', avatarColor: '#1a6b45' },
-    { id: 'u2', name: 'Ani Rahmawati', studentId: '22019490', email: 'ani.rahma@eduai.sch.id', role: 'Siswa', avatarColor: '#5b21b6' },
-    { id: 'u3', name: 'Citra Wijaya', studentId: '22019502', email: 'citra.w@eduai.sch.id', role: 'Siswa', avatarColor: '#0f766e' },
-    { id: 'u4', name: 'Dedi Kurniawan', studentId: '22019515', email: 'dedi.k@eduai.sch.id', role: 'Siswa', avatarColor: '#92400e' },
-    { id: 'u5', name: 'Eka Putri', studentId: '22019521', email: 'eka.p@eduai.sch.id', role: 'Siswa', avatarColor: '#1e40af' },
-  ],
-  guru: [
-    { id: 'g1', name: 'Drs. Bambang Sudjatmiko', studentId: 'G10021', email: 'bambang.s@eduai.sch.id', role: 'Guru', avatarColor: '#1a6b45' },
-    { id: 'g2', name: 'Siti Aminah, M.Pd.', studentId: 'G10022', email: 'siti.a@eduai.sch.id', role: 'Guru', avatarColor: '#5b21b6' },
-    { id: 'g3', name: 'Dr. Lilis Suryani', studentId: 'G10023', email: 'lilis.s@eduai.sch.id', role: 'Guru', avatarColor: '#0f766e' },
-  ],
-  staff: [
-    { id: 's1', name: 'Rudi Hartono', studentId: 'S1001', email: 'rudi.h@eduai.sch.id', role: 'Staff', avatarColor: '#92400e' },
-  ],
+const colors = ['#1a6b45', '#5b21b6', '#0f766e', '#92400e', '#1e40af']
+
+async function fetchUsers() {
+  loading.value = true
+  try {
+    let res
+    if (activeTab.value === 'siswa') {
+      res = await listStudents({ page: currentPage.value, page_size: 10 })
+    } else {
+      res = await listTeachers({ page: currentPage.value, page_size: 10 })
+    }
+    
+    if (res && res.items) {
+      users.value = res.items.map(item => ({
+        id: item.id,
+        name: item.name,
+        studentId: activeTab.value === 'siswa' ? item.nis : item.nip,
+        email: item.email,
+        role: activeTab.value === 'siswa' ? 'Siswa' : 'Guru',
+        avatarColor: colors[item.id % colors.length]
+      }))
+      totalUsers.value = res.total || res.items.length
+    } else if (Array.isArray(res)) {
+      users.value = res.map(item => ({
+        id: item.id,
+        name: item.name,
+        studentId: activeTab.value === 'siswa' ? item.nis : item.nip,
+        email: item.email,
+        role: activeTab.value === 'siswa' ? 'Siswa' : 'Guru',
+        avatarColor: colors[item.id % colors.length]
+      }))
+      totalUsers.value = res.length
+    }
+  } catch (err) {
+    console.error('Failed to load users:', err)
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => {
+  fetchUsers()
+})
+
+watch(activeTab, () => {
+  currentPage.value = 1
+  fetchUsers()
+})
+
+function prevPage() {
+  if (currentPage.value > 1) {
+    currentPage.value--
+    fetchUsers()
+  }
+}
+
+function nextPage() {
+  if (currentPage.value * 10 < totalUsers.value) {
+    currentPage.value++
+    fetchUsers()
+  }
 }
 
 const currentTabData = computed(() => {
-  const map = { siswa: { total: 1240 }, guru: { total: 84 }, staff: { total: 12 } }
-  return map[activeTab.value]
+  return { total: totalUsers.value }
 })
 
-const currentUsers = computed(() => allUsers[activeTab.value] || [])
+const currentUsers = computed(() => users.value)
 
 function getInitials(name) {
+  if (!name) return 'U'
   return name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
 }
 </script>

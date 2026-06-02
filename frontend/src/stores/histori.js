@@ -1,12 +1,15 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { mockChatHistory, mockSubjects, mockClassOptions } from '@/api/mockData'
+import { listTeacherChatHistory, listAdminChatHistory, listStudentChatHistory } from '@/api/chatHistory'
+import { listClasses, listSubjects } from '@/api/admin'
+import { useAuthStore } from './auth'
 
 export const useHistoriStore = defineStore('histori', () => {
-  const chatHistory = ref([...mockChatHistory])
-  const subjects = ref(mockSubjects)
-  const classOptions = ref(mockClassOptions)
+  const chatHistory = ref([])
+  const subjects = ref([])
+  const classOptions = ref([])
   const loading = ref(false)
+  const error = ref(null)
 
   // Tab
   const activeTab = ref('mapel') // 'mapel' | 'wali'
@@ -18,54 +21,107 @@ export const useHistoriStore = defineStore('histori', () => {
   const filterDate = ref('')
   const searchQuery = ref('')
 
-  // Pagination
+  // Pagination (server-side)
   const currentPage = ref(1)
-  const perPage = ref(3)
+  const perPage = ref(20)
+  const totalItems = ref(0)
 
   // Selected chat detail
   const selectedChat = ref(null)
 
-  const filteredHistory = computed(() => {
-    let result = [...chatHistory.value]
+  const totalPages = computed(() => Math.ceil(totalItems.value / perPage.value))
+  const paginatedHistory = computed(() => chatHistory.value)
+  const totalFiltered = computed(() => totalItems.value)
 
-    if (filterStudent.value) {
-      const q = filterStudent.value.toLowerCase()
-      result = result.filter(h =>
-        h.student_name.toLowerCase().includes(q)
-      )
-    }
-    if (filterClass.value) {
-      result = result.filter(h => h.class_name === filterClass.value)
-    }
-    if (filterSubject.value) {
-      result = result.filter(h => h.subject === filterSubject.value)
-    }
-    if (searchQuery.value) {
-      const q = searchQuery.value.toLowerCase()
-      result = result.filter(h =>
-        h.student_name.toLowerCase().includes(q) ||
-        h.topic.toLowerCase().includes(q) ||
-        h.subject.toLowerCase().includes(q)
-      )
-    }
-    return result
-  })
+  async function fetchHistory(page = 1) {
+    loading.value = true
+    error.value = null
+    try {
+      const authStore = useAuthStore()
+      const role = authStore.userRole
 
-  const totalFiltered = computed(() => filteredHistory.value.length)
-  const totalPages = computed(() => Math.ceil(totalFiltered.value / perPage.value))
+      const params = {
+        page,
+        page_size: perPage.value
+      }
+      if (searchQuery.value) params.search = searchQuery.value
+      if (filterSubject.value) params.subject_id = filterSubject.value
+      if (filterClass.value) params.class_id = filterClass.value
+      if (filterStudent.value) params.student_id = filterStudent.value
+      if (filterDate.value) params.start_date = filterDate.value
 
-  const paginatedHistory = computed(() => {
-    const start = (currentPage.value - 1) * perPage.value
-    return filteredHistory.value.slice(start, start + perPage.value)
-  })
+      let data
+      if (role === 'admin') {
+        data = await listAdminChatHistory(params)
+      } else if (role === 'teacher') {
+        data = await listTeacherChatHistory(params)
+      } else {
+        data = await listStudentChatHistory(params)
+      }
+
+      if (data?.items) {
+        chatHistory.value = data.items
+        totalItems.value = data.total || data.items.length
+        currentPage.value = data.page || page
+      } else if (Array.isArray(data)) {
+        chatHistory.value = data
+        totalItems.value = data.length
+      }
+    } catch (err) {
+      error.value = err.message
+      console.error('Fetch chat history failed:', err)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function fetchFilterOptions() {
+    try {
+      const authStore = useAuthStore()
+      const role = authStore.userRole
+
+      if (role === 'teacher') {
+        const { getMyTeachingAssignments } = await import('@/api/auth')
+        const assignments = await getMyTeachingAssignments()
+
+        const uniqueClasses = {}
+        const uniqueSubjects = {}
+
+        if (Array.isArray(assignments)) {
+          assignments.forEach(a => {
+            if (a.class_id && a.class_name) {
+              uniqueClasses[a.class_id] = { id: a.class_id, name: a.class_name }
+            }
+            if (a.subject_id && a.subject_name) {
+              uniqueSubjects[a.subject_id] = { id: a.subject_id, name: a.subject_name }
+            }
+          })
+        }
+
+        classOptions.value = Object.values(uniqueClasses)
+        subjects.value = Object.values(uniqueSubjects)
+      } else if (role === 'admin') {
+        const [classesRes, subjectsRes] = await Promise.all([
+          listClasses({ page_size: 100 }),
+          listSubjects({ page_size: 100 })
+        ])
+        classOptions.value = classesRes?.items || []
+        subjects.value = subjectsRes?.items || []
+      }
+    } catch (err) {
+      console.error('Failed to fetch chat history filter options:', err)
+    }
+  }
 
   function setTab(tab) {
     activeTab.value = tab
     currentPage.value = 1
+    fetchHistory(1)
   }
 
   function setPage(page) {
     currentPage.value = page
+    fetchHistory(page)
   }
 
   function viewDetail(chatId) {
@@ -83,6 +139,7 @@ export const useHistoriStore = defineStore('histori', () => {
     filterDate.value = ''
     searchQuery.value = ''
     currentPage.value = 1
+    fetchHistory(1)
   }
 
   return {
@@ -90,6 +147,7 @@ export const useHistoriStore = defineStore('histori', () => {
     subjects,
     classOptions,
     loading,
+    error,
     activeTab,
     filterStudent,
     filterClass,
@@ -98,11 +156,13 @@ export const useHistoriStore = defineStore('histori', () => {
     searchQuery,
     currentPage,
     perPage,
+    totalItems,
     selectedChat,
-    filteredHistory,
-    totalFiltered,
     totalPages,
     paginatedHistory,
+    totalFiltered,
+    fetchHistory,
+    fetchFilterOptions,
     setTab,
     setPage,
     viewDetail,

@@ -118,7 +118,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useModulStore } from '@/stores/modul'
 import PaginationBar from '@/components/shared/PaginationBar.vue'
 import FilterDropdown from '@/components/shared/FilterDropdown.vue'
@@ -133,12 +133,17 @@ const editingModule = ref(null)
 const deletingModule = ref(null)
 const toast = ref({ show: false, message: '', type: 'success' })
 
+onMounted(() => {
+  modulStore.fetchModules()
+  modulStore.fetchFilterOptions()
+})
+
 const classOptions = computed(() =>
-  modulStore.classOptions.map(c => ({ value: c.name, label: c.name }))
+  modulStore.classOptions.map(c => ({ value: c.id, label: c.name }))
 )
 
 const subjectOptions = computed(() =>
-  modulStore.subjects.map(s => ({ value: s.name, label: s.name }))
+  modulStore.subjects.map(s => ({ value: s.id, label: s.name }))
 )
 
 function editModule(mod) {
@@ -152,11 +157,12 @@ function closeUploadModal() {
 }
 
 function handleModulSubmit(data) {
+  const { file, ...moduleData } = data
   if (editingModule.value) {
-    modulStore.updateModule(editingModule.value.id, data)
+    modulStore.updateModule(editingModule.value.id, moduleData, file)
     showToast('Modul berhasil diperbarui!', 'success')
   } else {
-    modulStore.addModule(data)
+    modulStore.addModule(moduleData, file)
     showToast('Modul berhasil diunggah!', 'success')
   }
   closeUploadModal()

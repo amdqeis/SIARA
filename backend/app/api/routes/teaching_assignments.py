@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.api.routes.deps import get_mvp_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import CurrentUser, require_roles
+from app.models.classes import SchoolClass
 from app.models.teaching_assignments import TeachingAssignment
 from app.schemas.teaching_assignments import (
     TeachingAssignmentCreate,
     TeachingAssignmentUpdate,
 )
-from app.services.mvp import MvpService
+from app.services.mvp import MvpService, row_to_dict
 
 router = APIRouter()
 
@@ -77,9 +80,22 @@ async def list_my_teaching_assignments(
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
     teacher = await service._teacher_for_user(current_user.id)
-    return SuccessResponse(
-        data=await service.list_rows_paginated(
-            TeachingAssignment,
-            filters=[TeachingAssignment.teacher_id == teacher.id],
+    stmt = (
+        select(TeachingAssignment)
+        .where(TeachingAssignment.teacher_id == teacher.id)
+        .where(TeachingAssignment.deleted_at.is_(None))
+        .options(
+            selectinload(TeachingAssignment.school_class).selectinload(SchoolClass.students),
+            selectinload(TeachingAssignment.subject),
         )
     )
+    rows = (await service.session.scalars(stmt)).all()
+    assignments = []
+    for row in rows:
+        serialized = row_to_dict(row)
+        serialized["class_name"] = row.school_class.name if row.school_class else "Kelas Asing"
+        serialized["subject_name"] = row.subject.name if row.subject else "Mata Pelajaran Asing"
+        serialized["is_homeroom"] = (row.school_class.homeroom_teacher_id == teacher.id) if row.school_class else False
+        serialized["total_students"] = len(row.school_class.students) if row.school_class else 0
+        assignments.append(serialized)
+    return SuccessResponse(data=assignments)

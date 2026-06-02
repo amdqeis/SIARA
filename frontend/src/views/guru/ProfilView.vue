@@ -52,14 +52,26 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import TeacherInfoCard from '@/components/profil/TeacherInfoCard.vue'
 import TeachingAssignmentCard from '@/components/profil/TeachingAssignmentCard.vue'
-import { mockTeachingAssignments } from '@/api/mockData'
+import { getMyTeachingAssignments } from '@/api/auth'
 
 const authStore = useAuthStore()
-const assignments = ref(mockTeachingAssignments)
+const assignments = ref([])
+const loading = ref(false)
+
+onMounted(async () => {
+  loading.value = true
+  try {
+    assignments.value = await getMyTeachingAssignments()
+  } catch (err) {
+    console.error('Failed to load teaching assignments:', err)
+  } finally {
+    loading.value = false
+  }
+})
 </script>
 
 <style scoped>

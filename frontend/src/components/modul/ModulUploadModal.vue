@@ -21,16 +21,16 @@
         <div class="form-row">
           <div class="form-group">
             <label class="form-label" for="modul-class">Kelas *</label>
-            <select class="select" id="modul-class" v-model="form.class_name">
+            <select class="select" id="modul-class" v-model="form.class_id">
               <option value="">Pilih Kelas</option>
-              <option v-for="c in classOptions" :key="c.id" :value="c.name">{{ c.name }}</option>
+              <option v-for="c in classOptions" :key="c.id" :value="c.id">{{ c.name }}</option>
             </select>
           </div>
           <div class="form-group">
             <label class="form-label" for="modul-subject">Mata Pelajaran *</label>
-            <select class="select" id="modul-subject" v-model="form.subject">
+            <select class="select" id="modul-subject" v-model="form.subject_id">
               <option value="">Pilih Mata Pelajaran</option>
-              <option v-for="s in subjects" :key="s.id" :value="s.name">{{ s.name }}</option>
+              <option v-for="s in subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
             </select>
           </div>
         </div>
@@ -77,7 +77,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { mockSubjects, mockClassOptions } from '@/api/mockData'
+import { useModulStore } from '@/stores/modul'
 
 const props = defineProps({
   editingModule: { type: Object, default: null }
@@ -85,24 +85,27 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'submit'])
 
-const subjects = ref(mockSubjects)
-const classOptions = ref(mockClassOptions)
+const modulStore = useModulStore()
+const subjects = computed(() => modulStore.subjects)
+const classOptions = computed(() => modulStore.classOptions)
 const isDragging = ref(false)
 
 const isEditing = computed(() => !!props.editingModule)
 
+const rawFile = ref(null)
+
 const form = ref({
   title: '',
   description: '',
-  class_name: '',
-  subject: '',
+  class_id: '',
+  subject_id: '',
   fileName: '',
   file_type: 'pdf',
   file_url: ''
 })
 
 const isValid = computed(() => {
-  return form.value.title && form.value.class_name && form.value.subject &&
+  return form.value.title && form.value.class_id && form.value.subject_id &&
     (isEditing.value || form.value.fileName)
 })
 
@@ -111,8 +114,8 @@ onMounted(() => {
     form.value = {
       title: props.editingModule.title,
       description: props.editingModule.description || '',
-      class_name: props.editingModule.class_name,
-      subject: props.editingModule.subject,
+      class_id: props.editingModule.class_id,
+      subject_id: props.editingModule.subject_id,
       fileName: '',
       file_type: props.editingModule.file_type,
       file_url: props.editingModule.file_url
@@ -141,18 +144,26 @@ function processFile(file) {
     alert('Ukuran file maksimal 25MB.')
     return
   }
+  rawFile.value = file
   form.value.fileName = file.name
   form.value.file_type = file.name.split('.').pop().toLowerCase()
 }
 
 function removeFile() {
+  rawFile.value = null
   form.value.fileName = ''
   form.value.file_type = 'pdf'
 }
 
 function handleSubmit() {
   if (!isValid.value) return
-  emit('submit', { ...form.value })
+  emit('submit', {
+    title: form.value.title,
+    description: form.value.description,
+    class_id: parseInt(form.value.class_id),
+    subject_id: parseInt(form.value.subject_id),
+    file: rawFile.value
+  })
 }
 </script>
 

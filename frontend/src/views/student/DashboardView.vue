@@ -126,97 +126,89 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { listStudentSubjects, getChatLimit } from '@/api/chat'
+import { listStudentChatHistory } from '@/api/chatHistory'
 
 const router = useRouter()
+const authStore = useAuthStore()
 
-// Mock data
-const student = {
-  firstName: 'Budi',
-  lastName: 'Santoso',
-  class: 'XI IPA 1'
-}
+const student = computed(() => {
+  const name = authStore.userName || 'Siswa'
+  const parts = name.split(' ')
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(' ') || ''
+  }
+})
 
 const chatLimit = ref({
-  remaining: 12,
-  total: 20
+  remaining: 10,
+  total: 10
 })
 
 const gaugeCircumference = computed(() => 2 * Math.PI * 24)
 const gaugeDashOffset = computed(() => {
-  const pct = chatLimit.value.remaining / chatLimit.value.total
+  const remaining = chatLimit.value.remaining ?? 0
+  const total = chatLimit.value.total ?? 10
+  const pct = total > 0 ? remaining / total : 0
   return gaugeCircumference.value * (1 - pct)
 })
 
-const subjects = ref([
-  {
-    id: 'matematika',
-    name: 'Matematika',
-    topics: 'Aljabar, Geometri, Kalkulus',
-    icon: '∑',
-    iconBg: '#ede9fe'
-  },
-  {
-    id: 'biologi',
-    name: 'Biologi',
-    topics: 'Sel, Ekosistem, Genetika',
-    icon: '🌿',
-    iconBg: '#d1fae5'
-  },
-  {
-    id: 'sejarah',
-    name: 'Sejarah',
-    topics: 'Nasional, Dunia, Klasik',
-    icon: '📜',
-    iconBg: '#f3f4f6'
-  },
-  {
-    id: 'kimia',
-    name: 'Kimia',
-    topics: 'Reaksi, Unsur, Senyawa',
-    icon: '⚗️',
-    iconBg: '#1a6b45'
-  }
-])
+const subjects = ref([])
+const recentHistory = ref([])
+const loading = ref(false)
 
-const recentHistory = ref([
-  {
-    id: 1,
-    date: 'Hari ini, 10:45 AM',
-    subject: 'Kimia',
-    subjectSlug: 'kimia',
-    topic: 'Struktur Atom & Ikatan',
-    isNew: true
-  },
-  {
-    id: 2,
-    date: 'Kemarin, 14:20 PM',
-    subject: 'Matematika',
-    subjectSlug: 'matematika',
-    topic: 'Integral Tentu & Aplikasi',
-    isNew: false
-  },
-  {
-    id: 3,
-    date: '12 Okt, 09:15 AM',
-    subject: 'Biologi',
-    subjectSlug: 'biologi',
-    topic: 'Sistem Pencernaan Manusia',
-    isNew: false
+onMounted(async () => {
+  loading.value = true
+  try {
+    const [limitData, subjectsData, historyData] = await Promise.all([
+      getChatLimit().catch(() => ({ remaining: 10, limit_count: 10 })),
+      listStudentSubjects().catch(() => []),
+      listStudentChatHistory({ page: 1, page_size: 5 }).catch(() => ({ items: [] }))
+    ])
+    
+    chatLimit.value = {
+      remaining: limitData.remaining ?? 10,
+      total: limitData.limit_count ?? 10
+    }
+    
+    const icons = ['∑', '🌿', '📜', '⚗️', '⚛️', '🧭']
+    const bgs = ['#ede9fe', '#d1fae5', '#f3f4f6', '#1a6b45', '#dbeafe', '#fef3c7']
+    subjects.value = subjectsData.map((s, idx) => ({
+      id: s.id,
+      name: s.name,
+      topics: s.code || 'Materi Pembelajaran',
+      icon: icons[idx % icons.length],
+      iconBg: bgs[idx % bgs.length]
+    }))
+    
+    recentHistory.value = (historyData.items || []).slice(0, 3).map(item => ({
+      id: item.id,
+      date: item.date,
+      subject: item.subject_name,
+      subjectSlug: item.subject_slug,
+      topic: item.title,
+      isNew: false
+    }))
+  } catch (err) {
+    console.error('Failed to load student dashboard:', err)
+  } finally {
+    loading.value = false
   }
-])
+})
 
 function startChat(subject) {
   router.push({ path: '/siswa/chat', query: { subject: subject.id } })
 }
 
 function viewHistory(item) {
-  router.push({ path: '/siswa/riwayat', query: { id: item.id } })
+  router.push({ path: '/siswa/chat', query: { session: item.id } })
 }
 
 function exportPdf(item) {
-  // TODO: call export API
   console.log('Exporting PDF for session:', item.id)
 }
 </script>
