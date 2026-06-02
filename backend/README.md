@@ -22,10 +22,46 @@ Endpoint aktif mencakup:
 - auth login/logout/me
 - admin CRUD user/guru/siswa/kelas/mapel/tahun ajaran/assignment
 - import siswa CSV
+- import workbook multi-sheet admin/guru/siswa + download template XLSX
 - upload, processing, archive, dan download modul
 - chat siswa text-only, chat history, chat limit, export PDF
 - moderation check dan daftar pelanggaran
 - audit log dan dashboard per role
+
+## Import Workbook User Sekolah
+
+Backend menyediakan template dan endpoint import massal user sekolah berbasis workbook XLSX:
+
+- `GET /api/admin/users/import/template`
+- `POST /api/admin/users/import`
+
+Endpoint template tidak lagi meng-generate workbook lewat Python. Backend hanya mengirim file statis yang Anda sediakan di path:
+
+- `backend/docs/templates/TemplateImportUser.xlsx`
+
+Workbook wajib memiliki 4 sheet tetap:
+
+- `Guide`
+- `Admin`
+- `Guru`
+- `Siswa`
+
+Header data yang dipakai:
+
+- `Admin`: `name,email,password`
+- `Guru`: `name,email,password,nip,wali_kelas,kelas_mapel_dipegang`
+- `Siswa`: `name,email,password,nis,class`
+
+Aturan penting:
+
+- hanya file `.xlsx` yang didukung
+- role ditentukan dari sheet, bukan dari kolom file
+- field optional tidak disertakan di template
+- `class` ditulis sebagai string nama kelas, lalu di-resolve backend ke `class_id`
+- `wali_kelas` menerima satu nama kelas
+- `kelas_mapel_dipegang` menerima banyak assignment dengan format `kelas|mapel; kelas|mapel`
+- backend memvalidasi seluruh baris terlebih dahulu; bila masih ada error, data tidak di-commit
+- parameter `dry_run` tersedia untuk validasi tanpa menulis data
 
 ## Validasi
 

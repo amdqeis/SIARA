@@ -18,7 +18,7 @@ def test_seed_blueprint_covers_expected_record_counts() -> None:
     assert len(blueprint["academic_years"]) == 2
     assert len(blueprint["users"]) == 10
     assert len(blueprint["teachers"]) == 4
-    assert len(blueprint["classes"]) == 4
+    assert len(blueprint["classes"]) == 8
     assert len(blueprint["subjects"]) == 3
     assert len(blueprint["class_subjects"]) == 9
     assert len(blueprint["teaching_assignments"]) == 7
@@ -58,6 +58,16 @@ def test_seed_blueprint_relations_and_constraints_are_coherent() -> None:
     assert all(row["user_id"] in user_ids for row in blueprint["teachers"])
     assert all(row["academic_year_id"] in academic_year_ids for row in blueprint["classes"])
     assert all(row["homeroom_teacher_id"] in teacher_ids for row in blueprint["classes"])
+    assert [row["name"] for row in blueprint["classes"]] == [
+        "7 Zubair",
+        "7 Aisyah",
+        "8 Abu Bakar",
+        "8 Utsman",
+        "8 Fatimah",
+        "8 Hajar",
+        "9 Umar",
+        "9 Khadijah",
+    ]
 
     for row in blueprint["class_subjects"]:
         assert row["class_id"] in class_ids
@@ -239,6 +249,9 @@ async def test_seed_demo_resets_schema_then_runs_seed_steps_in_order(
     async def fake_seed_operational_logs(session, blueprint) -> None:
         call_order.append("seed_operational_logs")
 
+    async def fake_synchronize_primary_key_sequences(session) -> None:
+        call_order.append("synchronize_primary_key_sequences")
+
     class DummySession:
         async def __aenter__(self):
             return self
@@ -264,6 +277,10 @@ async def test_seed_demo_resets_schema_then_runs_seed_steps_in_order(
     monkeypatch.setattr("app.scripts.seed_demo.seed_student_activity", fake_seed_student_activity)
     monkeypatch.setattr("app.scripts.seed_demo.seed_operational_logs", fake_seed_operational_logs)
     monkeypatch.setattr(
+        "app.scripts.seed_demo.synchronize_primary_key_sequences",
+        fake_synchronize_primary_key_sequences,
+    )
+    monkeypatch.setattr(
         "app.scripts.seed_demo.SEED_STEPS",
         (
             fake_seed_users_and_profiles,
@@ -288,5 +305,6 @@ async def test_seed_demo_resets_schema_then_runs_seed_steps_in_order(
         "seed_learning_content",
         "seed_student_activity",
         "seed_operational_logs",
+        "synchronize_primary_key_sequences",
         "commit",
     ]

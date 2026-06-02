@@ -15,7 +15,7 @@ def test_lite_seed_blueprint_keeps_only_core_profiles_and_minimum_fk() -> None:
     assert len(blueprint["academic_years"]) == 1
     assert len(blueprint["users"]) == 10
     assert len(blueprint["teachers"]) == 4
-    assert len(blueprint["classes"]) == 3
+    assert len(blueprint["classes"]) == 8
     assert len(blueprint["students"]) == 5
 
     for key in (
@@ -44,7 +44,7 @@ def test_lite_seed_blueprint_keeps_student_references_valid() -> None:
     teacher_ids = {row["id"] for row in blueprint["teachers"]}
 
     assert academic_year_ids == {2}
-    assert class_ids == {2, 3, 4}
+    assert class_ids == {1, 2, 3, 4, 5, 6, 7, 8}
 
     assert all(row["user_id"] in user_ids for row in blueprint["teachers"])
     assert all(row["homeroom_teacher_id"] in teacher_ids for row in blueprint["classes"])
@@ -82,13 +82,16 @@ async def test_seed_demo_lite_resets_schema_runs_core_steps_and_never_writes_mod
 
     async def fake_seed_academic_structure(session, blueprint) -> None:
         assert len(blueprint["academic_years"]) == 1
-        assert len(blueprint["classes"]) == 3
+        assert len(blueprint["classes"]) == 8
         call_order.append("seed_academic_structure")
 
     async def fake_seed_student_activity(session, blueprint) -> None:
         assert len(blueprint["students"]) == 5
         assert blueprint["chat_sessions"] == []
         call_order.append("seed_student_activity")
+
+    async def fake_synchronize_primary_key_sequences(session) -> None:
+        call_order.append("synchronize_primary_key_sequences")
 
     class DummySession:
         async def __aenter__(self):
@@ -121,6 +124,10 @@ async def test_seed_demo_lite_resets_schema_runs_core_steps_and_never_writes_mod
         fake_seed_student_activity,
     )
     monkeypatch.setattr(
+        "app.scripts.seed_demo_lite.synchronize_primary_key_sequences",
+        fake_synchronize_primary_key_sequences,
+    )
+    monkeypatch.setattr(
         "app.scripts.seed_demo_lite._get_session_factory",
         lambda: lambda: DummySession(),
     )
@@ -134,5 +141,6 @@ async def test_seed_demo_lite_resets_schema_runs_core_steps_and_never_writes_mod
         "seed_users_and_profiles",
         "seed_academic_structure",
         "seed_student_activity",
+        "synchronize_primary_key_sequences",
         "commit",
     ]
