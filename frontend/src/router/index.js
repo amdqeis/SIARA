@@ -17,25 +17,25 @@ const routes = [
       {
         path: 'dashboard',
         name: 'Dashboard',
-        component: () => import('@/views/DashboardView.vue'),
+        component: () => import('@/views/guru/DashboardView.vue'),
         meta: { title: 'Dashboard Guru', icon: 'dashboard' }
       },
       {
         path: 'modul',
         name: 'Modul',
-        component: () => import('@/views/ModulView.vue'),
+        component: () => import('@/views/guru/ModulView.vue'),
         meta: { title: 'Manajemen Modul', icon: 'modul' }
       },
       {
         path: 'histori-chat',
         name: 'HistoriChat',
-        component: () => import('@/views/HistoriChatView.vue'),
+        component: () => import('@/views/guru/HistoriChatView.vue'),
         meta: { title: 'Histori Chat', icon: 'histori' }
       },
       {
         path: 'profil',
         name: 'Profil',
-        component: () => import('@/views/ProfilView.vue'),
+        component: () => import('@/views/guru/ProfilView.vue'),
         meta: { title: 'Profil Saya', icon: 'profil' }
       }
     ]
@@ -64,6 +64,51 @@ const routes = [
         name: 'student-riwayat',
         component: () => import('../views/student/RiwayatChatView.vue'),
         meta: { title: 'Riwayat Chat — Emerald AI' }
+      }
+    ]
+  },
+
+  // Admin Routes
+  {
+    path: '/admin',
+    component: () => import('@/layouts/AdminLayout.vue'),
+    redirect: '/admin/dashboard',
+    children: [
+      {
+        path: 'dashboard',
+        name: 'admin-dashboard',
+        component: () => import('@/views/admin/DashboardView.vue'),
+        meta: { title: 'Dashboard — EduAI Admin' }
+      },
+      {
+        path: 'users',
+        name: 'admin-users',
+        component: () => import('@/views/admin/UsersView.vue'),
+        meta: { title: 'User Management — EduAI Admin' }
+      },
+      {
+        path: 'academic',
+        name: 'admin-academic',
+        component: () => import('@/views/admin/AcademicView.vue'),
+        meta: { title: 'Academic Management — EduAI Admin' }
+      },
+      {
+        path: 'migration',
+        name: 'admin-migration',
+        component: () => import('@/views/admin/MigrationView.vue'),
+        meta: { title: 'Class Migration — EduAI Admin' }
+      },
+      {
+        path: 'modules',
+        name: 'admin-modules',
+        component: () => import('@/views/admin/ModulesView.vue'),
+        meta: { title: 'Module Management — EduAI Admin' }
+      },
+      {
+        path: 'monitoring',
+        name: 'admin-monitoring',
+        component: () => import('@/views/admin/MonitoringView.vue'),
+        meta: { title: 'Monitoring — EduAI Admin' }
       }
     ]
   }

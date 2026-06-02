@@ -41,16 +41,24 @@
         <span class="user-name">{{ authStore.user.name?.split(',')[0] || 'Guru' }}</span>
         <span class="user-email">{{ authStore.userEmail }}</span>
       </div>
+      <button class="btn-logout" @click="handleLogout" title="Logout">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+          <polyline points="16 17 21 12 16 7"/>
+          <line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
+      </button>
     </div>
   </aside>
 </template>
 
 <script setup>
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useLayoutStore } from '@/stores/layout'
 
 const route = useRoute()
+const router = useRouter()
 const authStore = useAuthStore()
 const layoutStore = useLayoutStore()
 
@@ -79,6 +87,10 @@ const menuItems = [
 
 function isActive(path) {
   return route.path === path || route.path.startsWith(path + '/')
+}
+
+function handleLogout() {
+  router.push('/')
 }
 </script>
 
@@ -236,6 +248,25 @@ function isActive(path) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.btn-logout {
+  background: transparent;
+  color: var(--text-tertiary);
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  margin-left: auto;
+}
+
+.btn-logout:hover {
+  color: #ef4444;
+  background: #fee2e2;
 }
 
 @media (max-width: 768px) {
