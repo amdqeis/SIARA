@@ -3,10 +3,11 @@
     <div class="login-card">
       <!-- Logo & Branding -->
       <div class="login-header">
-        <div class="logo-circle">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
-            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+        <div class="logo-box">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="white"/>
+            <path d="M2 17L12 22L22 17" stroke="white" stroke-width="2" stroke-linecap="round"/>
+            <path d="M2 12L12 17L22 12" stroke="white" stroke-width="2" stroke-linecap="round"/>
           </svg>
         </div>
         <h1>Learning Arrafi</h1>
@@ -132,19 +133,49 @@ async function handleLogin() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+  background: var(--bg);
+  position: relative;
+  overflow: hidden;
   padding: 1rem;
 }
 
+/* Background blob effects for premium aesthetic */
+.login-container::before {
+  content: '';
+  position: absolute;
+  width: 400px;
+  height: 400px;
+  background: radial-gradient(circle, var(--primary-light) 0%, rgba(232, 245, 238, 0) 70%);
+  top: -100px;
+  right: -100px;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.login-container::after {
+  content: '';
+  position: absolute;
+  width: 500px;
+  height: 500px;
+  background: radial-gradient(circle, rgba(229, 232, 234, 0.6) 0%, rgba(244, 245, 246, 0) 70%);
+  bottom: -150px;
+  left: -150px;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
 .login-card {
-  background: rgba(30, 41, 59, 0.8);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(148, 163, 184, 0.15);
-  border-radius: 1.5rem;
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   padding: 2.5rem;
   width: 100%;
   max-width: 420px;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-lg);
 }
 
 .login-header {
@@ -152,29 +183,30 @@ async function handleLogin() {
   margin-bottom: 2rem;
 }
 
-.logo-circle {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #10b981, #059669);
+.logo-box {
+  width: 60px;
+  height: 60px;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 auto 1rem;
-  color: white;
-  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.3);
+  margin: 0 auto 1.25rem;
+  color: var(--primary-text);
+  box-shadow: 0 4px 12px rgba(26, 107, 69, 0.2);
 }
 
 .login-header h1 {
-  font-size: 1.5rem;
+  font-size: 1.6rem;
   font-weight: 700;
-  color: #f1f5f9;
+  color: var(--text-primary);
   margin: 0 0 0.25rem;
+  letter-spacing: -0.02em;
 }
 
 .login-header .subtitle {
   font-size: 0.85rem;
-  color: #94a3b8;
+  color: var(--text-secondary);
   margin: 0;
 }
 
@@ -188,7 +220,7 @@ async function handleLogin() {
   display: block;
   font-size: 0.85rem;
   font-weight: 500;
-  color: #cbd5e1;
+  color: var(--text-secondary);
   margin-bottom: 0.4rem;
 }
 
@@ -201,29 +233,29 @@ async function handleLogin() {
 .input-icon {
   position: absolute;
   left: 0.875rem;
-  color: #64748b;
+  color: var(--text-muted);
   pointer-events: none;
 }
 
 .input-wrapper input {
   width: 100%;
   padding: 0.75rem 0.875rem 0.75rem 2.75rem;
-  background: rgba(15, 23, 42, 0.6);
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 0.75rem;
-  color: #f1f5f9;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
   font-size: 0.9rem;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color var(--transition), box-shadow var(--transition);
   outline: none;
 }
 
 .input-wrapper input::placeholder {
-  color: #475569;
+  color: var(--text-muted);
 }
 
 .input-wrapper input:focus {
-  border-color: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-light);
 }
 
 .toggle-password {
@@ -231,15 +263,16 @@ async function handleLogin() {
   right: 0.75rem;
   background: none;
   border: none;
-  color: #64748b;
+  color: var(--text-muted);
   cursor: pointer;
   padding: 0.25rem;
   display: flex;
   align-items: center;
+  transition: color var(--transition);
 }
 
 .toggle-password:hover {
-  color: #94a3b8;
+  color: var(--text-secondary);
 }
 
 .error-message {
@@ -247,33 +280,35 @@ async function handleLogin() {
   align-items: center;
   gap: 0.5rem;
   padding: 0.75rem 1rem;
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  border-radius: 0.75rem;
-  color: #fca5a5;
+  background: #fef2f2;
+  border: 1px solid rgba(239, 68, 68, 0.2);
+  border-radius: var(--radius-sm);
+  color: #ef4444;
   font-size: 0.85rem;
 }
 
 .btn-login {
   width: 100%;
   padding: 0.8rem;
-  background: linear-gradient(135deg, #10b981, #059669);
+  background: var(--primary);
   border: none;
-  border-radius: 0.75rem;
-  color: white;
+  border-radius: var(--radius-sm);
+  color: var(--primary-text);
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
-  transition: opacity 0.2s, transform 0.1s;
+  transition: background var(--transition), transform var(--transition);
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 48px;
+  box-shadow: 0 4px 12px rgba(26, 107, 69, 0.15);
 }
 
 .btn-login:hover:not(:disabled) {
-  opacity: 0.9;
+  background: var(--primary-dark);
   transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(26, 107, 69, 0.25);
 }
 
 .btn-login:active:not(:disabled) {
@@ -302,11 +337,11 @@ async function handleLogin() {
   text-align: center;
   margin-top: 1.5rem;
   padding-top: 1.25rem;
-  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  border-top: 1px solid var(--border-light);
 }
 
 .login-footer p {
-  color: #475569;
+  color: var(--text-muted);
   font-size: 0.75rem;
   margin: 0;
 }
