@@ -149,6 +149,7 @@ def test_model_columns_match_srs_table_contracts() -> None:
         "subjects": {
             "id",
             "name",
+            "code",
             "description",
             "created_at",
             "updated_at",
@@ -246,6 +247,10 @@ def test_model_indexes_cover_core_lookup_paths() -> None:
         },
         "modules": {
             "ix_modules_processing_status",
+        },
+        "subjects": {
+            "ix_subjects_name",
+            "ix_subjects_code",
         },
     }
 

@@ -224,6 +224,8 @@ const tabs = [
   { key: 'archived', label: 'Diarsipkan' },
 ]
 
+// TODO(admin-audit): Seluruh halaman admin modules masih memakai data statis dan modal dummy.
+// Gantikan dengan fetch /api/admin/modules, filter nyata, dan submit modal ke endpoint backend modul admin.
 const modules = [
   {
     id: 'm1',

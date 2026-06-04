@@ -1,141 +1,122 @@
 <template>
   <div class="admin-page">
-    <!-- Page Header -->
     <div class="page-header">
       <div>
-        <h1 class="page-title">Manajemen Akademik</h1>
-        <p class="page-subtitle">Konfigurasi dan kelola kelas, mata pelajaran, dan struktur kurikulum.</p>
+        <h1 class="page-title">Manajemen Mata Pelajaran</h1>
+        <p class="page-subtitle">
+          Kelola data mapel, kode unik, dan relasi kelas aktif dari panel admin.
+        </p>
       </div>
       <div class="page-actions">
-        <button class="btn-secondary" id="btn-export-data">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          Ekspor Data
-        </button>
-        <button class="btn-primary" id="btn-migrasi-kelas">
+        <button class="btn-primary" id="btn-create-subject" @click="openCreateModal">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <rect x="2" y="3" width="6" height="10" rx="1"/>
-            <rect x="16" y="11" width="6" height="10" rx="1"/>
-            <path d="M8 8h4l4-4"/>
-            <path d="M16 16H12l-4 4"/>
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
-          Migrasi Kelas
+          Tambah Mata Pelajaran
         </button>
       </div>
     </div>
 
-    <!-- Stats Row -->
-    <div class="academic-stats">
-      <div class="academic-stat-card" id="stat-total-kelas">
-        <div class="academic-stat-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="3" width="18" height="18" rx="2"/>
-            <path d="M3 9h18M9 21V9"/>
-          </svg>
-        </div>
-        <div>
-          <div class="academic-stat-label">Total Kelas</div>
-          <div class="academic-stat-value">
-            32
-            <span class="stat-new-badge">+2 Baru</span>
-          </div>
-        </div>
+    <div v-if="notice.message" class="notice" :class="`notice--${notice.type}`">
+      {{ notice.message }}
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Mapel</div>
+        <div class="stat-value">{{ totalSubjects }}</div>
       </div>
-      <div class="academic-stat-card" id="stat-mata-pelajaran">
-        <div class="academic-stat-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-            <polyline points="14 2 14 8 20 8"/>
-          </svg>
-        </div>
-        <div>
-          <div class="academic-stat-label">Mata Pelajaran</div>
-          <div class="academic-stat-value">
-            18
-            <span class="stat-active-badge">Aktif</span>
-          </div>
-        </div>
+      <div class="stat-card">
+        <div class="stat-label">Relasi di Halaman Ini</div>
+        <div class="stat-value">{{ assignedClassTotal }}</div>
       </div>
     </div>
 
-    <!-- Table Card -->
     <div class="table-card">
-      <!-- Tabs + Controls -->
-      <div class="table-card-header">
-        <div class="tabs-row">
-          <button
-            v-for="tab in tabs"
-            :key="tab.key"
-            class="tab-btn"
-            :class="{ 'tab-btn--active': activeTab === tab.key }"
-            @click="activeTab = tab.key"
-            :id="`tab-academic-${tab.key}`"
-          >{{ tab.label }}</button>
+      <div class="table-controls">
+        <div class="search-group">
+          <label class="control-label" for="input-subject-search">Cari mapel</label>
+          <input
+            id="input-subject-search"
+            v-model.trim="searchInput"
+            class="control-input"
+            type="search"
+            placeholder="Cari nama atau kode mapel"
+            @keyup.enter="applySearch"
+          />
         </div>
-        <div class="table-header-actions">
-          <button class="view-btn" :class="{ 'view-btn--active': viewMode === 'list' }" @click="viewMode = 'list'" id="btn-view-list">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
-              <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
-            </svg>
-          </button>
-          <button class="view-btn" :class="{ 'view-btn--active': viewMode === 'grid' }" @click="viewMode = 'grid'" id="btn-view-grid">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
-              <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
-            </svg>
-          </button>
-          <button class="btn-filter" id="btn-academic-filter">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
-            </svg>
-            Filter
-          </button>
+        <div class="sort-group">
+          <div>
+            <label class="control-label" for="select-sort-field">Urutkan</label>
+            <select id="select-sort-field" v-model="sortBy" class="control-input">
+              <option value="id">ID</option>
+              <option value="name">Nama</option>
+              <option value="code">Kode</option>
+              <option value="assigned_class_count">Jumlah kelas</option>
+            </select>
+          </div>
+          <div>
+            <label class="control-label" for="select-sort-direction">Arah</label>
+            <select id="select-sort-direction" v-model="sortDirection" class="control-input">
+              <option value="asc">Naik</option>
+              <option value="desc">Turun</option>
+            </select>
+          </div>
+          <button class="btn-secondary" id="btn-apply-search" @click="applySearch">Terapkan</button>
         </div>
       </div>
 
-      <!-- List View -->
-      <div v-if="viewMode === 'list'" class="table-wrapper">
-        <table class="academic-table">
+      <div class="table-wrapper">
+        <table class="subjects-table">
           <thead>
             <tr>
-              <th>NAMA KELAS</th>
-              <th>WALI KELAS</th>
-              <th>KURIKULUM</th>
-              <th>AKSI</th>
+              <th>ID</th>
+              <th>Nama Mata Pelajaran</th>
+              <th>Kode</th>
+              <th>Jumlah Kelas</th>
+              <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="kelas in displayedKelas" :key="kelas.id" :id="`kelas-row-${kelas.id}`">
+            <tr v-if="loading">
+              <td colspan="5" class="table-state">Memuat data mata pelajaran...</td>
+            </tr>
+            <tr v-else-if="subjects.length === 0">
+              <td colspan="5" class="table-state">Belum ada mata pelajaran yang cocok dengan filter ini.</td>
+            </tr>
+            <tr v-for="subject in subjects" :key="subject.id" :id="`subject-row-${subject.id}`">
+              <td class="td-id">#{{ subject.id }}</td>
               <td>
-                <div class="kelas-cell">
-                  <div class="kelas-icon">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>
-                    </svg>
-                  </div>
-                  <span class="kelas-name">{{ kelas.name }}</span>
+                <div class="subject-cell">
+                  <div class="subject-name">{{ subject.name }}</div>
+                  <div class="subject-subtitle">Data referensi mapel admin</div>
                 </div>
               </td>
-              <td class="td-wali">{{ kelas.wali }}</td>
               <td>
-                <span class="kurikulum-badge" :class="`kuri--${kelas.kurikulum.toLowerCase().replace(' ', '-')}`">{{ kelas.kurikulum }}</span>
+                <span class="code-badge" :class="{ 'code-badge--empty': !subject.code }">
+                  {{ subject.code || 'Tanpa kode' }}
+                </span>
+              </td>
+              <td>
+                <button
+                  class="assign-count-btn"
+                  :id="`btn-assign-subject-${subject.id}`"
+                  @click="openAssignModal(subject)"
+                >
+                  {{ subject.assigned_class_count }} kelas
+                </button>
               </td>
               <td>
                 <div class="action-btns">
-                  <button class="action-btn" :id="`btn-edit-kelas-${kelas.id}`" title="Edit">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                    </svg>
+                  <button class="action-btn" :id="`btn-edit-subject-${subject.id}`" @click="openEditModal(subject)">
+                    Edit
                   </button>
-                  <button class="action-btn action-btn--danger" :id="`btn-del-kelas-${kelas.id}`" title="Hapus">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-                    </svg>
+                  <button class="action-btn action-btn--secondary" :id="`btn-manage-assign-${subject.id}`" @click="openAssignModal(subject)">
+                    Assign ke Kelas
+                  </button>
+                  <button class="action-btn action-btn--danger" :id="`btn-delete-subject-${subject.id}`" @click="openDeleteModal(subject)">
+                    Hapus
                   </button>
                 </div>
               </td>
@@ -144,32 +125,129 @@
         </table>
       </div>
 
-      <!-- Grid View -->
-      <div v-else class="kelas-grid">
-        <div class="kelas-grid-card" v-for="kelas in displayedKelas" :key="kelas.id" :id="`kelas-grid-${kelas.id}`">
-          <div class="kelas-grid-header">
-            <div class="kelas-icon">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>
-              </svg>
-            </div>
-          </div>
-          <div class="kelas-grid-name">{{ kelas.name }}</div>
-          <div class="kelas-grid-wali">{{ kelas.wali }}</div>
-          <span class="kurikulum-badge" :class="`kuri--${kelas.kurikulum.toLowerCase().replace(' ', '-')}`">{{ kelas.kurikulum }}</span>
+      <div class="table-footer">
+        <span class="pagination-copy">Menampilkan {{ rangeStart }}-{{ rangeEnd }} dari {{ totalSubjects }} mapel</span>
+        <div class="pagination-actions">
+          <button class="pagination-btn" id="btn-prev-subject-page" :disabled="currentPage === 1 || loading" @click="prevPage">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+          </button>
+          <button class="pagination-btn" id="btn-next-subject-page" :disabled="loading || currentPage * pageSize >= totalSubjects" @click="nextPage">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          </button>
         </div>
       </div>
+    </div>
 
-      <!-- Pagination -->
-      <div class="table-footer">
-        <span class="pagination-text">Menampilkan 1 hingga {{ displayedKelas.length }} dari 32 hasil</span>
-        <div class="pagination-btns">
-          <button class="pagination-btn pagination-btn--prev" id="btn-page-prev">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+    <div v-if="showSubjectModal" class="modal-backdrop" @click.self="closeSubjectModal">
+      <div class="modal" id="modal-subject-form">
+        <div class="modal-header">
+          <h2 class="modal-title">{{ isEditMode ? 'Edit Mata Pelajaran' : 'Tambah Mata Pelajaran' }}</h2>
+          <button class="modal-close" @click="closeSubjectModal">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
           </button>
-          <button v-for="p in [1,2,3]" :key="p" class="page-num-btn" :class="{ 'page-num-btn--active': currentPage === p }" @click="currentPage = p" :id="`btn-page-${p}`">{{ p }}</button>
-          <button class="pagination-btn" id="btn-page-next">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        </div>
+        <form class="modal-body" @submit.prevent="submitSubjectForm">
+          <div class="form-group">
+            <label class="form-label" for="input-subject-name">Nama Mata Pelajaran</label>
+            <input id="input-subject-name" v-model.trim="subjectForm.name" class="form-input" type="text" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="input-subject-code">Kode</label>
+            <input id="input-subject-code" v-model.trim="subjectForm.code" class="form-input" type="text" placeholder="Opsional, mis. MTK" />
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-ghost" @click="closeSubjectModal">Batal</button>
+            <button type="submit" class="btn-primary" :disabled="submitting">
+              {{ submitting ? 'Menyimpan...' : isEditMode ? 'Simpan Perubahan' : 'Simpan Mapel' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div v-if="showAssignModal" class="modal-backdrop" @click.self="closeAssignModal">
+      <div class="modal modal--large" id="modal-assign-classes">
+        <div class="modal-header">
+          <h2 class="modal-title">Assign Kelas ke {{ selectedSubject?.name }}</h2>
+          <button class="modal-close" @click="closeAssignModal">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="input-class-search">Cari kelas</label>
+            <input
+              id="input-class-search"
+              v-model.trim="classSearch"
+              class="form-input"
+              type="search"
+              placeholder="Cari nama kelas"
+            />
+          </div>
+          <div class="assign-summary">
+            <span>{{ selectedAssignClassIds.length }} kelas dipilih</span>
+          </div>
+          <div class="class-checklist">
+            <label v-for="schoolClass in filteredClasses" :key="schoolClass.id" class="class-option">
+              <input
+                :checked="selectedAssignClassIds.includes(schoolClass.id)"
+                type="checkbox"
+                @change="toggleAssignedClass(schoolClass.id)"
+              />
+              <span>{{ schoolClass.name }}</span>
+            </label>
+            <div v-if="filteredClasses.length === 0" class="empty-state">
+              Tidak ada kelas yang cocok.
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost" @click="closeAssignModal">Batal</button>
+          <button type="button" class="btn-primary" :disabled="submitting || !selectedSubject" @click="submitAssignModal">
+            {{ submitting ? 'Menyimpan...' : 'Simpan Assign' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="showDeleteModal" class="modal-backdrop" @click.self="closeDeleteModal">
+      <div class="modal modal--small" id="modal-delete-subject">
+        <div class="modal-header">
+          <h2 class="modal-title">Hapus Mata Pelajaran</h2>
+          <button class="modal-close" @click="closeDeleteModal">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="reset-copy">
+            Hapus mata pelajaran <strong>{{ selectedSubject?.name }}</strong>?
+          </p>
+          <p class="field-hint">
+            <template v-if="selectedSubject?.assigned_class_count">
+              Mata pelajaran ini masih terhubung ke {{ selectedSubject.assigned_class_count }} kelas. Menghapus akan melepas semua relasi tersebut.
+            </template>
+            <template v-else>
+              Data mata pelajaran akan ditandai terhapus dari daftar admin.
+            </template>
+          </p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost" @click="closeDeleteModal">Batal</button>
+          <button type="button" class="btn-danger" :disabled="submitting" @click="confirmDeleteSubject">
+            {{ submitting ? 'Menghapus...' : 'Ya, Hapus' }}
           </button>
         </div>
       </div>
@@ -178,259 +256,804 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import {
+  assignSubjectClasses,
+  createSubject,
+  deleteSubject,
+  getSubject,
+  listClasses,
+  listSubjects,
+  updateSubject,
+} from '@/api/admin'
 
-const activeTab = ref('kelas')
-const viewMode = ref('list')
+const pageSize = 10
+const loading = ref(false)
+const submitting = ref(false)
+const subjects = ref([])
+const totalSubjects = ref(0)
 const currentPage = ref(1)
+const searchInput = ref('')
+const activeSearch = ref('')
+const sortBy = ref('name')
+const sortDirection = ref('asc')
+const classes = ref([])
+const showSubjectModal = ref(false)
+const showAssignModal = ref(false)
+const showDeleteModal = ref(false)
+const subjectModalMode = ref('create')
+const selectedSubject = ref(null)
+const classSearch = ref('')
+const selectedAssignClassIds = ref([])
 
-const tabs = [
-  { key: 'kelas', label: 'Kelas' },
-  { key: 'mapel', label: 'Mata Pelajaran' },
-]
+const notice = reactive({
+  type: 'info',
+  message: ''
+})
 
-const kelasList = [
-  { id: 'k1', name: 'X-MIPA-1', wali: 'Drs. Bambang Sudjatmiko', kurikulum: 'Merdeka', status: 'Published' },
-  { id: 'k2', name: 'X-MIPA-2', wali: 'Siti Aminah, M.Pd.', kurikulum: 'Merdeka', status: 'Published' },
-  { id: 'k3', name: 'XI-IPS-1', wali: 'Budi Santoso, S.Pd.', kurikulum: 'K-13', status: 'Published' },
-  { id: 'k4', name: 'XII-MIPA-3', wali: 'Sri Wahyuni, M.Si.', kurikulum: 'K-13', status: 'Published' },
-  { id: 'k5', name: 'X-MIPA-3', wali: 'Hendra Wijaya, S.Kom.', kurikulum: 'Merdeka', status: 'Draft' },
-  { id: 'k6', name: 'XI-MIPA-1', wali: 'Dr. Lilis Suryani', kurikulum: 'Merdeka', status: 'Published' },
-  { id: 'k7', name: 'XII-IPS-2', wali: 'Agus Riyadi, M.Hum.', kurikulum: 'K-13', status: 'Published' },
-  { id: 'k8', name: 'X-MIPA-4', wali: 'Ratna Sari, S.Pd.', kurikulum: 'Merdeka', status: 'Published' },
-]
+const subjectForm = reactive({
+  name: '',
+  code: '',
+})
 
-const displayedKelas = computed(() => kelasList)
+const isEditMode = computed(() => subjectModalMode.value === 'edit')
+const assignedClassTotal = computed(() =>
+  subjects.value.reduce((total, subject) => total + (subject.assigned_class_count || 0), 0)
+)
+const rangeStart = computed(() => {
+  if (totalSubjects.value === 0) return 0
+  return (currentPage.value - 1) * pageSize + 1
+})
+const rangeEnd = computed(() => {
+  if (totalSubjects.value === 0) return 0
+  return Math.min(currentPage.value * pageSize, totalSubjects.value)
+})
+const filteredClasses = computed(() => {
+  if (!classSearch.value) return classes.value
+  const query = classSearch.value.toLowerCase()
+  return classes.value.filter((item) => item.name.toLowerCase().includes(query))
+})
+
+function setNotice(type, message) {
+  notice.type = type
+  notice.message = message
+}
+
+function clearNotice() {
+  notice.type = 'info'
+  notice.message = ''
+}
+
+function resetSubjectForm() {
+  subjectForm.name = ''
+  subjectForm.code = ''
+}
+
+async function fetchSubjects() {
+  loading.value = true
+  try {
+    const response = await listSubjects({
+      page: currentPage.value,
+      page_size: pageSize,
+      search: activeSearch.value || undefined,
+      sort_by: sortBy.value,
+      sort_direction: sortDirection.value,
+    })
+    subjects.value = Array.isArray(response?.items) ? response.items : []
+    totalSubjects.value = response?.total || 0
+  } catch (error) {
+    console.error('Failed to load subjects:', error)
+    subjects.value = []
+    totalSubjects.value = 0
+    setNotice('error', error.message || 'Gagal memuat daftar mata pelajaran.')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function ensureClassesLoaded() {
+  if (classes.value.length > 0) return
+  try {
+    const response = await listClasses({ page: 1, page_size: 100 })
+    classes.value = Array.isArray(response?.items) ? response.items : []
+  } catch (error) {
+    console.error('Failed to load classes:', error)
+    setNotice('error', error.message || 'Gagal memuat daftar kelas.')
+  }
+}
+
+function applySearch() {
+  activeSearch.value = searchInput.value
+  if (currentPage.value !== 1) {
+    currentPage.value = 1
+    return
+  }
+  fetchSubjects()
+}
+
+function prevPage() {
+  if (currentPage.value > 1) {
+    currentPage.value -= 1
+  }
+}
+
+function nextPage() {
+  if (currentPage.value * pageSize < totalSubjects.value) {
+    currentPage.value += 1
+  }
+}
+
+function openCreateModal() {
+  subjectModalMode.value = 'create'
+  selectedSubject.value = null
+  resetSubjectForm()
+  clearNotice()
+  showSubjectModal.value = true
+}
+
+async function openEditModal(subject) {
+  submitting.value = true
+  clearNotice()
+  try {
+    const detail = await getSubject(subject.id)
+    selectedSubject.value = detail
+    subjectModalMode.value = 'edit'
+    subjectForm.name = detail.name || ''
+    subjectForm.code = detail.code || ''
+    showSubjectModal.value = true
+  } catch (error) {
+    console.error('Failed to load subject detail:', error)
+    setNotice('error', error.message || 'Gagal memuat detail mata pelajaran.')
+  } finally {
+    submitting.value = false
+  }
+}
+
+function closeSubjectModal() {
+  showSubjectModal.value = false
+  resetSubjectForm()
+  selectedSubject.value = null
+}
+
+async function submitSubjectForm() {
+  submitting.value = true
+  clearNotice()
+  try {
+    const payload = {
+      name: subjectForm.name,
+      code: subjectForm.code || null,
+    }
+    if (isEditMode.value && selectedSubject.value) {
+      await updateSubject(selectedSubject.value.id, payload)
+      setNotice('success', 'Mata pelajaran berhasil diperbarui.')
+    } else {
+      await createSubject(payload)
+      setNotice('success', 'Mata pelajaran berhasil ditambahkan.')
+    }
+    closeSubjectModal()
+    await fetchSubjects()
+  } catch (error) {
+    console.error('Failed to save subject:', error)
+    setNotice('error', error.message || 'Gagal menyimpan mata pelajaran.')
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function openAssignModal(subject) {
+  submitting.value = true
+  clearNotice()
+  classSearch.value = ''
+  try {
+    await ensureClassesLoaded()
+    const detail = await getSubject(subject.id)
+    selectedSubject.value = detail
+    selectedAssignClassIds.value = Array.isArray(detail.assigned_class_ids) ? [...detail.assigned_class_ids] : []
+    showAssignModal.value = true
+  } catch (error) {
+    console.error('Failed to load subject assignment detail:', error)
+    setNotice('error', error.message || 'Gagal memuat relasi kelas mata pelajaran.')
+  } finally {
+    submitting.value = false
+  }
+}
+
+function closeAssignModal() {
+  showAssignModal.value = false
+  classSearch.value = ''
+  selectedAssignClassIds.value = []
+  selectedSubject.value = null
+}
+
+function toggleAssignedClass(classId) {
+  if (selectedAssignClassIds.value.includes(classId)) {
+    selectedAssignClassIds.value = selectedAssignClassIds.value.filter((id) => id !== classId)
+    return
+  }
+  selectedAssignClassIds.value = [...selectedAssignClassIds.value, classId]
+}
+
+async function submitAssignModal() {
+  if (!selectedSubject.value) return
+
+  submitting.value = true
+  clearNotice()
+  try {
+    await assignSubjectClasses(selectedSubject.value.id, {
+      class_ids: selectedAssignClassIds.value,
+    })
+    closeAssignModal()
+    setNotice('success', 'Assign kelas mata pelajaran berhasil diperbarui.')
+    await fetchSubjects()
+  } catch (error) {
+    console.error('Failed to assign subject classes:', error)
+    setNotice('error', error.message || 'Gagal menyimpan assign kelas.')
+  } finally {
+    submitting.value = false
+  }
+}
+
+function openDeleteModal(subject) {
+  selectedSubject.value = subject
+  showDeleteModal.value = true
+  clearNotice()
+}
+
+function closeDeleteModal() {
+  showDeleteModal.value = false
+  selectedSubject.value = null
+}
+
+async function confirmDeleteSubject() {
+  if (!selectedSubject.value) return
+
+  submitting.value = true
+  clearNotice()
+  try {
+    const response = await deleteSubject(selectedSubject.value.id)
+    closeDeleteModal()
+    setNotice(
+      'success',
+      `Mata pelajaran berhasil dihapus${response?.detached_class_count ? ` dan melepas ${response.detached_class_count} relasi kelas` : ''}.`
+    )
+    if (subjects.value.length === 1 && currentPage.value > 1) {
+      currentPage.value -= 1
+    } else {
+      await fetchSubjects()
+    }
+  } catch (error) {
+    console.error('Failed to delete subject:', error)
+    setNotice('error', error.message || 'Gagal menghapus mata pelajaran.')
+  } finally {
+    submitting.value = false
+  }
+}
+
+watch(currentPage, () => {
+  fetchSubjects()
+})
+
+watch([sortBy, sortDirection], () => {
+  if (currentPage.value !== 1) {
+    currentPage.value = 1
+    return
+  }
+  fetchSubjects()
+})
+
+onMounted(async () => {
+  await Promise.all([fetchSubjects(), ensureClassesLoaded()])
+})
 </script>
 
 <style scoped>
-.admin-page { padding: 28px 32px; display: flex; flex-direction: column; gap: 24px; }
+.admin-page {
+  padding: 28px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
 
-/* Header */
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; }
-.page-title { font-size: 22px; font-weight: 700; color: var(--text-primary); }
-.page-subtitle { font-size: 13px; color: var(--text-secondary); margin-top: 3px; }
-.page-actions { display: flex; gap: 10px; align-items: center; }
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.page-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.page-subtitle {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  max-width: 640px;
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.notice {
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.notice--success {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #166534;
+}
+
+.notice--error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.notice--info {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.btn-primary,
+.btn-secondary,
+.btn-ghost,
+.btn-danger,
+.action-btn,
+.assign-count-btn,
+.pagination-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast), opacity var(--transition-fast);
+}
+
+.btn-primary,
+.btn-secondary,
+.btn-ghost,
+.btn-danger {
+  padding: 9px 14px;
+  font-weight: 600;
+}
 
 .btn-primary {
-  display: flex; align-items: center; gap: 7px;
-  background: var(--primary); color: white; border: none;
-  border-radius: var(--radius-sm); padding: 9px 16px;
-  font-size: 13px; font-weight: 600; font-family: 'Inter', sans-serif;
-  cursor: pointer; transition: background var(--transition), transform var(--transition);
+  background: var(--color-primary-600);
+  color: #fff;
 }
-.btn-primary:hover { background: var(--primary-dark); transform: translateY(-1px); }
 
-.btn-secondary {
-  display: flex; align-items: center; gap: 7px;
-  background: var(--surface); color: var(--text-secondary);
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
-  padding: 9px 14px; font-size: 13px; font-weight: 500;
-  font-family: 'Inter', sans-serif; cursor: pointer;
-  transition: border-color var(--transition), color var(--transition);
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-primary-700);
+  transform: translateY(-1px);
 }
-.btn-secondary:hover { border-color: var(--primary); color: var(--primary); }
 
-/* Academic Stats */
-.academic-stats { display: flex; gap: 16px; }
+.btn-secondary,
+.btn-ghost {
+  background: #fff;
+  border: 1px solid var(--color-gray-200);
+  color: var(--text-secondary);
+}
 
-.academic-stat-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+.btn-secondary:hover:not(:disabled),
+.btn-ghost:hover:not(:disabled) {
+  border-color: var(--color-primary-300);
+  color: var(--color-primary-700);
+}
+
+.btn-danger {
+  background: #dc2626;
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #b91c1c;
+  transform: translateY(-1px);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+  transform: none;
+}
+
+.stats-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stat-card {
+  background: #fff;
+  border: 1px solid var(--color-gray-200);
   border-radius: var(--radius-lg);
   padding: 20px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex: 1;
-  max-width: 220px;
-  transition: box-shadow var(--transition), transform var(--transition);
-}
-.academic-stat-card:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); }
-
-.academic-stat-icon {
-  width: 42px; height: 42px;
-  background: var(--primary-light);
-  border-radius: var(--radius-md);
-  display: flex; align-items: center; justify-content: center;
-  color: var(--primary);
-  flex-shrink: 0;
-}
-.academic-stat-icon svg { stroke: var(--primary); }
-
-.academic-stat-label { font-size: 12px; color: var(--text-secondary); }
-.academic-stat-value {
-  font-size: 28px; font-weight: 700; color: var(--text-primary);
-  display: flex; align-items: center; gap: 8px; margin-top: 2px;
 }
 
-.stat-new-badge {
-  font-size: 11px; font-weight: 600;
-  background: #dcfce7; color: #166534;
-  padding: 2px 8px; border-radius: var(--radius-full);
-}
-.stat-active-badge {
-  font-size: 11px; font-weight: 600;
-  background: #dbeafe; color: #1e40af;
-  padding: 2px 8px; border-radius: var(--radius-full);
+.stat-label {
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
-/* Table Card */
+.stat-value {
+  margin-top: 8px;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
 .table-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: #fff;
+  border: 1px solid var(--color-gray-200);
   border-radius: var(--radius-lg);
   overflow: hidden;
 }
 
-.table-card-header {
+.table-controls {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--border);
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--color-gray-200);
 }
 
-.tabs-row { display: flex; }
-
-.tab-btn {
-  background: transparent; border: none;
-  border-bottom: 2px solid transparent;
-  padding: 14px 14px;
-  font-size: 13px; font-weight: 500;
-  color: var(--text-secondary);
-  font-family: 'Inter', sans-serif;
-  cursor: pointer;
-  transition: color var(--transition), border-color var(--transition);
-  margin-bottom: -1px;
-}
-.tab-btn:hover { color: var(--primary); }
-.tab-btn--active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
-
-.table-header-actions { display: flex; align-items: center; gap: 6px; }
-
-.view-btn {
-  background: transparent; border: 1px solid var(--border);
-  border-radius: var(--radius-sm); padding: 6px 8px;
-  color: var(--text-secondary); cursor: pointer;
-  display: flex; align-items: center;
-  transition: background var(--transition), color var(--transition), border-color var(--transition);
-}
-.view-btn:hover, .view-btn--active { background: var(--primary-light); color: var(--primary); border-color: var(--primary); }
-
-.btn-filter {
-  display: flex; align-items: center; gap: 6px;
-  background: var(--bg); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); padding: 7px 12px;
-  font-size: 12.5px; color: var(--text-secondary);
-  font-family: 'Inter', sans-serif; cursor: pointer;
-  transition: border-color var(--transition), color var(--transition);
-}
-.btn-filter:hover { border-color: var(--primary); color: var(--primary); }
-
-/* Table */
-.table-wrapper { overflow-x: auto; }
-.academic-table { width: 100%; border-collapse: collapse; }
-
-.academic-table thead tr { background: var(--bg); border-bottom: 1px solid var(--border); }
-.academic-table th {
-  padding: 11px 20px; font-size: 11px; font-weight: 600;
-  color: var(--text-secondary); text-align: left;
-  text-transform: uppercase; letter-spacing: 0.05em;
-}
-.academic-table td { padding: 14px 20px; border-bottom: 1px solid var(--border-light); font-size: 13px; }
-.academic-table tbody tr:last-child td { border-bottom: none; }
-.academic-table tbody tr:hover { background: var(--bg); }
-
-.kelas-cell { display: flex; align-items: center; gap: 10px; }
-.kelas-icon {
-  width: 32px; height: 32px;
-  background: var(--primary-light); border-radius: 7px;
-  display: flex; align-items: center; justify-content: center;
-}
-.kelas-icon svg { stroke: var(--primary); }
-.kelas-name { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
-.td-wali { color: var(--text-secondary); }
-
-.kurikulum-badge {
-  display: inline-block; padding: 3px 10px;
-  border-radius: var(--radius-full); font-size: 11.5px; font-weight: 600;
-}
-.kuri--merdeka { background: #dbeafe; color: #1e40af; }
-.kuri--k-13 { background: #f1f5f9; color: var(--text-secondary); border: 1px solid var(--border); }
-
-.status-badge {
-  display: inline-block; padding: 3px 10px;
-  border-radius: var(--radius-full); font-size: 11.5px; font-weight: 600;
-}
-.status--published { background: #dcfce7; color: #166534; }
-.status--draft { background: #f1f5f9; color: var(--text-secondary); }
-
-.action-btns { display: flex; gap: 4px; }
-.action-btn {
-  background: transparent; border: none; padding: 6px;
-  border-radius: var(--radius-sm); color: var(--text-muted);
-  cursor: pointer; display: flex; align-items: center;
-  transition: background var(--transition), color var(--transition);
-}
-.action-btn:hover { background: var(--primary-light); color: var(--primary); }
-.action-btn--danger:hover { background: #fff1f2; color: #e11d48; }
-
-/* Grid View */
-.kelas-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 14px;
-  padding: 20px;
+.search-group {
+  flex: 1 1 320px;
 }
 
-.kelas-grid-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 16px;
+.sort-group {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  transition: box-shadow var(--transition), transform var(--transition);
-  cursor: pointer;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
 }
-.kelas-grid-card:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); }
 
-.kelas-grid-header { display: flex; align-items: center; justify-content: space-between; }
-.kelas-grid-name { font-size: 14px; font-weight: 700; color: var(--text-primary); }
-.kelas-grid-wali { font-size: 11.5px; color: var(--text-secondary); }
+.control-label,
+.form-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
 
-/* Footer */
+.control-input,
+.form-input {
+  width: 100%;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-sm);
+  background: var(--color-gray-50);
+  padding: 10px 12px;
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.control-input:focus,
+.form-input:focus {
+  border-color: var(--color-primary-400);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+}
+
+.table-wrapper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.subjects-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+}
+
+.subjects-table thead tr {
+  background: var(--color-gray-50);
+  border-bottom: 1px solid var(--color-gray-200);
+}
+
+.subjects-table th,
+.subjects-table td {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--color-gray-100);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.subjects-table th {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+
+.subjects-table tbody tr:hover {
+  background: var(--color-gray-50);
+}
+
+.table-state {
+  text-align: center;
+  color: var(--text-secondary);
+  padding: 30px 20px;
+}
+
+.td-id {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.subject-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.subject-subtitle,
+.pagination-copy,
+.field-hint,
+.reset-copy {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.code-badge,
+.assign-count-btn {
+  min-height: 34px;
+  padding: 7px 12px;
+  font-weight: 600;
+}
+
+.code-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-50);
+  color: var(--color-primary-700);
+}
+
+.code-badge--empty {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.assign-count-btn {
+  background: #ecfeff;
+  border: 1px solid #bae6fd;
+  color: #0f766e;
+}
+
+.assign-count-btn:hover {
+  background: #cffafe;
+}
+
+.action-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.action-btn {
+  padding: 8px 12px;
+  border: 1px solid var(--color-gray-200);
+  background: #fff;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.action-btn:hover:not(:disabled) {
+  border-color: var(--color-primary-300);
+  color: var(--color-primary-700);
+}
+
+.action-btn--secondary {
+  background: var(--color-primary-50);
+  color: var(--color-primary-700);
+  border-color: var(--color-primary-100);
+}
+
+.action-btn--danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fff7f7;
+}
+
 .table-footer {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
-  border-top: 1px solid var(--border);
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
 }
-.pagination-text { font-size: 12px; color: var(--text-secondary); }
-.pagination-btns { display: flex; gap: 6px; align-items: center; }
+
+.pagination-actions {
+  display: flex;
+  gap: 8px;
+}
 
 .pagination-btn {
-  background: var(--bg); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); padding: 6px 8px;
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; color: var(--text-secondary);
-  transition: background var(--transition), color var(--transition);
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-gray-200);
+  background: #fff;
+  color: var(--text-secondary);
 }
-.pagination-btn:hover { background: var(--primary-light); color: var(--primary); }
 
-.page-num-btn {
-  width: 32px; height: 32px;
-  display: flex; align-items: center; justify-content: center;
+.pagination-btn:hover:not(:disabled) {
+  background: var(--color-primary-50);
+  color: var(--color-primary-700);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: var(--z-modal-backdrop);
+}
+
+.modal {
+  width: 100%;
+  max-width: 520px;
+  max-height: 88vh;
+  background: #fff;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal--small {
+  max-width: 460px;
+}
+
+.modal--large {
+  max-width: 680px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 22px 16px;
+  border-bottom: 1px solid var(--color-gray-200);
+}
+
+.modal-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
   border-radius: var(--radius-sm);
-  background: var(--bg); border: 1px solid var(--border);
-  font-size: 13px; font-weight: 500; color: var(--text-secondary);
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition), border-color var(--transition);
+  color: var(--text-tertiary);
 }
-.page-num-btn:hover { background: var(--primary-light); color: var(--primary); }
-.page-num-btn--active { background: var(--primary); color: white; border-color: var(--primary); font-weight: 700; }
 
-@media (max-width: 700px) { .admin-page { padding: 16px; } .academic-stats { flex-direction: column; } }
+.modal-close:hover {
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  overflow-y: auto;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 22px 20px;
+  border-top: 1px solid var(--color-gray-200);
+}
+
+.assign-summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary-700);
+}
+
+.class-checklist {
+  display: grid;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.class-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-sm);
+  background: var(--color-gray-50);
+}
+
+.class-option input {
+  accent-color: var(--color-primary-600);
+}
+
+.empty-state {
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--text-secondary);
+  border: 1px dashed var(--color-gray-300);
+  border-radius: var(--radius-sm);
+}
+
+@media (max-width: 900px) {
+  .page-header,
+  .table-controls,
+  .table-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .admin-page {
+    padding: 16px;
+  }
+
+  .page-actions {
+    width: 100%;
+  }
+
+  .page-actions > button,
+  .sort-group > button,
+  .modal-footer > button {
+    width: 100%;
+  }
+
+  .sort-group {
+    align-items: stretch;
+  }
+
+  .subjects-table th,
+  .subjects-table td {
+    padding: 12px 14px;
+  }
+
+  .modal-backdrop {
+    padding: 12px;
+  }
+}
 </style>

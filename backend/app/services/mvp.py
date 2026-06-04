@@ -519,6 +519,59 @@ class MvpService:
         )
         return data
 
+    async def bulk_delete_school_users(
+        self,
+        *,
+        role: str,
+        ids: list[int],
+        actor: CurrentUser,
+    ) -> dict[str, Any]:
+        unique_ids = sorted({int(item) for item in ids})
+        if not unique_ids:
+            raise BadRequestError("Pilih minimal satu pengguna untuk dihapus.")
+
+        model = Teacher if role == "teacher" else Student if role == "student" else None
+        if model is None:
+            raise BadRequestError("Role bulk delete hanya mendukung teacher atau student.")
+
+        rows = (
+            await self.session.scalars(
+                select(model)
+                .join(User, model.user_id == User.id)
+                .where(model.id.in_(unique_ids), model.deleted_at.is_(None))
+                .options(selectinload(model.user))
+            )
+        ).all()
+        if len(rows) != len(unique_ids):
+            raise NotFoundError("Sebagian pengguna tidak ditemukan atau sudah dihapus.")
+
+        now = datetime.now(UTC)
+        deleted_ids: list[int] = []
+        skipped_current_user_count = 0
+        for row in rows:
+            if row.user_id == actor.id:
+                skipped_current_user_count += 1
+                continue
+            row.deleted_at = now
+            row.user.is_active = False
+            deleted_ids.append(row.id)
+
+        await self._commit()
+        await self._write_audit_log(
+            user_id=actor.id,
+            action="BULK_DELETE_USERS",
+            target_type="teachers" if role == "teacher" else "students",
+            description=(
+                f"Bulk delete {len(deleted_ids)} "
+                f"{'guru' if role == 'teacher' else 'siswa'}"
+            ),
+        )
+        return {
+            "deleted_count": len(deleted_ids),
+            "skipped_current_user_count": skipped_current_user_count,
+            "deleted_ids": deleted_ids,
+        }
+
     async def import_students_from_csv(
         self,
         csv_bytes: bytes,
@@ -1292,6 +1345,158 @@ class MvpService:
         ).all()
         return {(row.class_id, row.subject_id) for row in rows}
 
+    async def list_admin_subjects(
+        self,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+        search: str | None = None,
+        sort_by: str | None = None,
+        sort_direction: str = "asc",
+    ) -> dict[str, Any]:
+        assigned_class_count = func.count(ClassSubject.id).label("assigned_class_count")
+        stmt = (
+            select(Subject, assigned_class_count)
+            .outerjoin(
+                ClassSubject,
+                and_(
+                    ClassSubject.subject_id == Subject.id,
+                    ClassSubject.deleted_at.is_(None),
+                ),
+            )
+            .where(Subject.deleted_at.is_(None))
+            .group_by(Subject.id)
+        )
+        count_stmt = select(func.count(Subject.id)).where(Subject.deleted_at.is_(None))
+        if search:
+            term = f"%{search}%"
+            clause = or_(Subject.name.ilike(term), Subject.code.ilike(term))
+            stmt = stmt.where(clause)
+            count_stmt = count_stmt.where(clause)
+
+        order_func = desc if sort_direction.lower() == "desc" else asc
+        sort_map = {
+            "id": Subject.id,
+            "name": Subject.name,
+            "code": Subject.code,
+            "assigned_class_count": assigned_class_count,
+        }
+        order_target = sort_map.get(sort_by or "", Subject.created_at)
+        stmt = stmt.order_by(order_func(order_target), asc(Subject.id))
+
+        total = await self.session.scalar(count_stmt) or 0
+        rows = (
+            await self.session.execute(
+                stmt.offset((page - 1) * page_size).limit(page_size)
+            )
+        ).all()
+        items = [
+            self._serialize_subject_row(subject, assigned_class_count=count)
+            for subject, count in rows
+        ]
+        return {"items": items, "total": total, "page": page, "page_size": page_size}
+
+    async def get_admin_subject_detail(self, subject_id: int) -> dict[str, Any]:
+        subject = await self._require_subject(subject_id)
+        assigned_rows = (
+            await self.session.execute(
+                select(SchoolClass.id, SchoolClass.name)
+                .join(ClassSubject, ClassSubject.class_id == SchoolClass.id)
+                .where(
+                    ClassSubject.subject_id == subject_id,
+                    ClassSubject.deleted_at.is_(None),
+                    SchoolClass.deleted_at.is_(None),
+                )
+                .order_by(asc(SchoolClass.name))
+            )
+        ).all()
+        return {
+            **self._serialize_subject_row(subject, assigned_class_count=len(assigned_rows)),
+            "assigned_class_ids": [row.id for row in assigned_rows],
+            "assigned_classes": [{"id": row.id, "name": row.name} for row in assigned_rows],
+        }
+
+    async def create_subject(
+        self,
+        values: dict[str, Any],
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
+        normalized = self._normalize_subject_values(values)
+        await self._assert_subject_uniqueness(
+            name=normalized["name"],
+            code=normalized.get("code"),
+        )
+        subject = Subject(**normalized)
+        self.session.add(subject)
+        await self._commit()
+        await self.session.refresh(subject)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="CREATE_SUBJECT",
+            target_type="subjects",
+            target_id=subject.id,
+            description=f"Membuat mata pelajaran {subject.name}",
+        )
+        return self._serialize_subject_row(subject, assigned_class_count=0)
+
+    async def update_subject(
+        self,
+        subject_id: int,
+        values: dict[str, Any],
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
+        subject = await self._require_subject(subject_id)
+        normalized = self._normalize_subject_values(values, partial=True)
+        await self._assert_subject_uniqueness(
+            name=normalized.get("name"),
+            code=normalized.get("code"),
+            exclude_subject_id=subject_id,
+        )
+        for key, value in normalized.items():
+            setattr(subject, key, value)
+        await self._commit()
+        await self.session.refresh(subject)
+        detail = await self.get_admin_subject_detail(subject_id)
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="UPDATE_SUBJECT",
+            target_type="subjects",
+            target_id=subject_id,
+        )
+        return detail
+
+    async def delete_subject(
+        self,
+        subject_id: int,
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
+        subject = await self._require_subject(subject_id)
+        active_links = (
+            await self.session.scalars(
+                select(ClassSubject).where(
+                    ClassSubject.subject_id == subject_id,
+                    ClassSubject.deleted_at.is_(None),
+                )
+            )
+        ).all()
+        now = datetime.now(UTC)
+        for row in active_links:
+            row.deleted_at = now
+        subject.deleted_at = now
+        await self._commit()
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="DELETE_SUBJECT",
+            target_type="subjects",
+            target_id=subject_id,
+            description=f"Menghapus mata pelajaran {subject.name}",
+        )
+        return {
+            "deleted": True,
+            "id": subject_id,
+            "detached_class_count": len(active_links),
+        }
+
     async def activate_academic_year(
         self,
         year_id: int,
@@ -1332,7 +1537,19 @@ class MvpService:
     ) -> dict[str, Any]:
         await self._require_class(values["class_id"])
         await self._require_subject(values["subject_id"])
-        data = await self.create_row(ClassSubject, values)
+        existing = await self.session.scalar(
+            select(ClassSubject).where(
+                ClassSubject.class_id == values["class_id"],
+                ClassSubject.subject_id == values["subject_id"],
+            )
+        )
+        if existing is None:
+            data = await self.create_row(ClassSubject, values)
+        else:
+            existing.deleted_at = None
+            await self._commit()
+            await self.session.refresh(existing)
+            data = row_to_dict(existing)
         await self._write_audit_log(
             user_id=actor.id if actor else None,
             action="ASSIGN_CLASS_SUBJECT",
@@ -1340,6 +1557,72 @@ class MvpService:
             target_id=data["id"],
         )
         return data
+
+    async def assign_subject_classes(
+        self,
+        *,
+        subject_id: int,
+        class_ids: list[int],
+        actor: CurrentUser | None = None,
+    ) -> dict[str, Any]:
+        await self._require_subject(subject_id)
+        normalized_class_ids = sorted({int(class_id) for class_id in class_ids})
+        if normalized_class_ids:
+            existing_classes = (
+                await self.session.scalars(
+                    select(SchoolClass).where(
+                        SchoolClass.id.in_(normalized_class_ids),
+                        SchoolClass.deleted_at.is_(None),
+                    )
+                )
+            ).all()
+            if len(existing_classes) != len(normalized_class_ids):
+                raise NotFoundError("Sebagian kelas tidak ditemukan.")
+
+        assignment_rows = (
+            await self.session.scalars(
+                select(ClassSubject).where(ClassSubject.subject_id == subject_id)
+            )
+        ).all()
+        now = datetime.now(UTC)
+        active_rows = {row.class_id: row for row in assignment_rows if row.deleted_at is None}
+        archived_rows = {row.class_id: row for row in assignment_rows if row.deleted_at is not None}
+        next_ids = set(normalized_class_ids)
+        current_ids = set(active_rows)
+
+        added_count = 0
+        removed_count = 0
+
+        for class_id in sorted(current_ids - next_ids):
+            active_rows[class_id].deleted_at = now
+            removed_count += 1
+
+        for class_id in sorted(next_ids - current_ids):
+            archived = archived_rows.get(class_id)
+            if archived is not None:
+                archived.deleted_at = None
+            else:
+                self.session.add(ClassSubject(class_id=class_id, subject_id=subject_id))
+            added_count += 1
+
+        await self._commit()
+        await self._write_audit_log(
+            user_id=actor.id if actor else None,
+            action="SYNC_SUBJECT_CLASSES",
+            target_type="subjects",
+            target_id=subject_id,
+            description=(
+                f"Sinkron relasi kelas-mapel untuk subject={subject_id}: "
+                f"+{added_count} -{removed_count}"
+            ),
+        )
+        return {
+            "subject_id": subject_id,
+            "assigned_count": len(normalized_class_ids),
+            "added_count": added_count,
+            "removed_count": removed_count,
+            "class_ids": normalized_class_ids,
+        }
 
     async def create_teaching_assignment(
         self,
@@ -2117,6 +2400,46 @@ class MvpService:
             raise NotFoundError("Mata pelajaran tidak ditemukan.")
         return subject
 
+    def _normalize_subject_values(self, values: dict[str, Any], *, partial: bool = False) -> dict[str, Any]:
+        normalized: dict[str, Any] = {}
+        if not partial or "name" in values:
+            name = str(values.get("name") or "").strip()
+            if not name:
+                raise BadRequestError("Nama mata pelajaran wajib diisi.")
+            normalized["name"] = name
+        if "code" in values or not partial:
+            raw_code = values.get("code")
+            code = str(raw_code).strip().upper() if raw_code is not None and str(raw_code).strip() else None
+            normalized["code"] = code
+        if "description" in values:
+            normalized["description"] = values.get("description")
+        return normalized
+
+    async def _assert_subject_uniqueness(
+        self,
+        *,
+        name: str | None,
+        code: str | None,
+        exclude_subject_id: int | None = None,
+    ) -> None:
+        if name is not None:
+            filters = [Subject.name == name, Subject.deleted_at.is_(None)]
+            if exclude_subject_id is not None:
+                filters.append(Subject.id != exclude_subject_id)
+            existing_name = await self.session.scalar(select(Subject.id).where(*filters))
+            if existing_name is not None:
+                raise ConflictError("Nama mata pelajaran sudah digunakan.")
+        if code is not None:
+            filters = [
+                Subject.code == code,
+                Subject.deleted_at.is_(None),
+            ]
+            if exclude_subject_id is not None:
+                filters.append(Subject.id != exclude_subject_id)
+            existing_code = await self.session.scalar(select(Subject.id).where(*filters))
+            if existing_code is not None:
+                raise ConflictError("Kode mata pelajaran sudah digunakan.")
+
     async def _require_module(self, module_id: int) -> LearningModule:
         module = await self.session.get(LearningModule, module_id)
         if module is None or module.deleted_at is not None:
@@ -2694,6 +3017,11 @@ class MvpService:
             data["chat_message_count"] = sum(len(session.messages) for session in student.chat_sessions)
             latest_limit = max(student.chat_limits, key=lambda item: item.date, default=None)
             data["latest_chat_limit"] = row_to_dict(latest_limit) if latest_limit else None
+        return data
+
+    def _serialize_subject_row(self, subject: Subject, *, assigned_class_count: int) -> dict[str, Any]:
+        data = row_to_dict(subject)
+        data["assigned_class_count"] = assigned_class_count
         return data
 
     def _serialize_module(self, module: LearningModule) -> dict[str, Any]:

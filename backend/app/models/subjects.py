@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -17,8 +17,23 @@ if TYPE_CHECKING:
 
 class Subject(IntegerPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "subjects"
+    __table_args__ = (
+        Index(
+            "uq_subjects_name_active",
+            "name",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        Index(
+            "uq_subjects_code_active",
+            "code",
+            unique=True,
+            postgresql_where=text("code IS NOT NULL AND deleted_at IS NULL"),
+        ),
+    )
 
-    name: Mapped[str] = mapped_column(String(150), nullable=False, unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False, index=True)
+    code: Mapped[str | None] = mapped_column(String(50), index=True)
     description: Mapped[str | None] = mapped_column(Text)
     modules: Mapped[list[LearningModule]] = relationship(
         "LearningModule",

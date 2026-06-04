@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, EmailStr
+from typing import Literal
+
+from pydantic import BaseModel, EmailStr, Field
 
 from app.core.constants import UserRole
 
@@ -26,3 +28,8 @@ class UserRead(BaseModel):
     email: EmailStr
     role: UserRole
     is_active: bool
+
+
+class BulkDeleteUsersRequest(BaseModel):
+    role: Literal["teacher", "student"]
+    ids: list[int] = Field(min_length=1)

@@ -14,7 +14,7 @@ from app.core.constants import UserRole
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.core.rbac import CurrentUser, require_roles
 from app.models.users import User
-from app.schemas.users import UserCreate, UserUpdate
+from app.schemas.users import BulkDeleteUsersRequest, UserCreate, UserUpdate
 from app.services.mvp import MvpService
 
 router = APIRouter(dependencies=[Depends(require_roles(UserRole.ADMIN))])
@@ -90,3 +90,18 @@ async def delete_user(
     service: MvpService = Depends(get_mvp_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.delete_user(id, actor=current_user))
+
+
+@router.post("/admin/users/bulk-delete", response_model=SuccessResponse)
+async def bulk_delete_users(
+    payload: BulkDeleteUsersRequest,
+    current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
+    service: MvpService = Depends(get_mvp_service),
+) -> SuccessResponse:
+    return SuccessResponse(
+        data=await service.bulk_delete_school_users(
+            role=payload.role,
+            ids=payload.ids,
+            actor=current_user,
+        )
+    )

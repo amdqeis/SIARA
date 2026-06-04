@@ -184,14 +184,16 @@ onMounted(async () => {
   
   try {
     const [subjectsData, auditData] = await Promise.all([
-      listSubjects().catch(() => []),
+      listSubjects({ page: 1, page_size: 8 }).catch(() => ({ items: [] })),
       listAuditLogs({ page_size: 5 }).catch(() => ({ items: [] }))
     ])
     
+    // TODO(admin-audit): Kartu "Lihat semua" dan tombol "Tambah Mata Pelajaran Baru" di dashboard
+    // belum terhubung ke route/aksi admin academic yang sebenarnya. Hubungkan keduanya ke /admin/academic.
     // Map subjects
     const bgs = ['#dbeafe', '#ede9fe', '#fef3c7', '#d1ead9']
     const textColors = ['#1e40af', '#5b21b6', '#92400e', '#1a6b45']
-    subjects.value = subjectsData.map((s, idx) => ({
+    subjects.value = (subjectsData.items || []).map((s, idx) => ({
       id: s.id,
       name: s.name,
       students: 30 + (s.id % 15), // Mock student count per mapel for presentation

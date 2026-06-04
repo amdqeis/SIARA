@@ -139,6 +139,75 @@ class StubService:
         }
         return {"session_id": str(session_id), "message": message}
 
+    async def bulk_delete_school_users(self, *, role, ids, actor):
+        self.calls["bulk_delete_school_users"] = {
+            "role": role,
+            "ids": ids,
+            "actor": actor,
+        }
+        return {
+            "deleted_count": len(ids),
+            "skipped_current_user_count": 0,
+            "deleted_ids": ids,
+        }
+
+    async def list_admin_subjects(self, **kwargs):
+        self.calls["list_admin_subjects"] = kwargs
+        return {
+            "items": [
+                {
+                    "id": 7,
+                    "name": "Matematika",
+                    "code": "MTK",
+                    "assigned_class_count": 3,
+                }
+            ],
+            "total": 1,
+            "page": kwargs["page"],
+            "page_size": kwargs["page_size"],
+        }
+
+    async def get_admin_subject_detail(self, subject_id):
+        self.calls["get_admin_subject_detail"] = {"subject_id": subject_id}
+        return {
+            "id": subject_id,
+            "name": "Matematika",
+            "code": "MTK",
+            "assigned_class_count": 2,
+            "assigned_class_ids": [1, 3],
+            "assigned_classes": [{"id": 1, "name": "7A"}, {"id": 3, "name": "8A"}],
+        }
+
+    async def create_subject(self, values, *, actor):
+        self.calls["create_subject"] = {"values": values, "actor": actor}
+        return {"id": 7, "assigned_class_count": 0, **values}
+
+    async def update_subject(self, subject_id, values, *, actor):
+        self.calls["update_subject"] = {
+            "subject_id": subject_id,
+            "values": values,
+            "actor": actor,
+        }
+        return {"id": subject_id, "name": "Matematika", "code": "MTK", **values}
+
+    async def delete_subject(self, subject_id, *, actor):
+        self.calls["delete_subject"] = {"subject_id": subject_id, "actor": actor}
+        return {"deleted": True, "id": subject_id, "detached_class_count": 2}
+
+    async def assign_subject_classes(self, *, subject_id, class_ids, actor):
+        self.calls["assign_subject_classes"] = {
+            "subject_id": subject_id,
+            "class_ids": class_ids,
+            "actor": actor,
+        }
+        return {
+            "subject_id": subject_id,
+            "assigned_count": len(class_ids),
+            "added_count": 1,
+            "removed_count": 0,
+            "class_ids": class_ids,
+        }
+
 
 def override_user(role: UserRole) -> CurrentUser:
     return CurrentUser(
@@ -495,6 +564,146 @@ async def test_module_processing_route_only_needs_force_reindex_body() -> None:
     assert response.status_code == 200
     assert stub.calls["process_module"]["module_id"] == module_id
     assert stub.calls["process_module"]["force_reindex"] is True
+
+
+@pytest.mark.anyio
+async def test_bulk_delete_users_route_passes_role_and_ids_to_service() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/admin/users/bulk-delete",
+            json={"role": "teacher", "ids": [2, 3, 5]},
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["bulk_delete_school_users"]["role"] == "teacher"
+    assert stub.calls["bulk_delete_school_users"]["ids"] == [2, 3, 5]
+    assert response.json()["data"]["deleted_count"] == 3
+
+
+@pytest.mark.anyio
+async def test_admin_subjects_list_route_accepts_pagination_and_sort_query() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get(
+            "/api/admin/subjects",
+            params={
+                "page": 2,
+                "page_size": 15,
+                "search": "mat",
+                "sort_by": "assigned_class_count",
+                "sort_direction": "desc",
+            },
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["list_admin_subjects"] == {
+        "page": 2,
+        "page_size": 15,
+        "search": "mat",
+        "sort_by": "assigned_class_count",
+        "sort_direction": "desc",
+    }
+    assert response.json()["data"]["items"][0]["code"] == "MTK"
+
+
+@pytest.mark.anyio
+async def test_admin_subject_detail_route_returns_assignment_state() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/admin/subjects/7")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["get_admin_subject_detail"]["subject_id"] == 7
+    assert response.json()["data"]["assigned_class_ids"] == [1, 3]
+
+
+@pytest.mark.anyio
+async def test_admin_subject_create_route_passes_code_to_service() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/admin/subjects",
+            json={"name": "Matematika", "code": "mtk"},
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["create_subject"]["values"] == {"name": "Matematika", "code": "mtk", "description": None}
+
+
+@pytest.mark.anyio
+async def test_admin_subject_update_route_forwards_partial_payload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.put(
+            "/api/admin/subjects/7",
+            json={"code": "MTK-2"},
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["update_subject"]["subject_id"] == 7
+    assert stub.calls["update_subject"]["values"] == {"code": "MTK-2"}
+
+
+@pytest.mark.anyio
+async def test_admin_subject_delete_route_uses_service_delete() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.delete("/api/admin/subjects/7")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["delete_subject"]["subject_id"] == 7
+    assert response.json()["data"]["detached_class_count"] == 2
+
+
+@pytest.mark.anyio
+async def test_admin_subject_assign_classes_route_forwards_full_class_set() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/admin/subjects/7/assign-classes",
+            json={"class_ids": [1, 3, 5]},
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["assign_subject_classes"]["subject_id"] == 7
+    assert stub.calls["assign_subject_classes"]["class_ids"] == [1, 3, 5]
+    assert response.json()["data"]["assigned_count"] == 3
 
 
 def build_pdf_bytes(text: str = "Halo PDF siswa") -> bytes:
