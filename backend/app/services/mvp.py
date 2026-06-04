@@ -64,6 +64,7 @@ from app.models.exports import ExportLog
 from app.models.moderation_violations import ModerationViolation
 from app.models.module_processing import ModuleChunk
 from app.models.modules import LearningModule
+from app.models.revoked_tokens import RevokedToken
 from app.models.students import Student
 from app.models.subjects import ClassSubject, Subject
 from app.models.teachers import Teacher
@@ -362,8 +363,7 @@ class MvpService:
         teacher = await self.session.get(Teacher, teacher_id, options=[selectinload(Teacher.user)])
         if teacher is None or teacher.deleted_at is not None:
             raise NotFoundError("Guru tidak ditemukan.")
-        teacher.deleted_at = datetime.now(UTC)
-        teacher.user.is_active = False
+        await self._hard_delete_teacher(teacher)
         await self._commit()
         data = {"deleted": True, "id": teacher_id}
         await self._write_audit_log(
@@ -507,8 +507,7 @@ class MvpService:
         student = await self.session.get(Student, student_id, options=[selectinload(Student.user)])
         if student is None or student.deleted_at is not None:
             raise NotFoundError("Siswa tidak ditemukan.")
-        student.deleted_at = datetime.now(UTC)
-        student.user.is_active = False
+        await self._hard_delete_student(student)
         await self._commit()
         data = {"deleted": True, "id": student_id}
         await self._write_audit_log(
@@ -545,15 +544,16 @@ class MvpService:
         if len(rows) != len(unique_ids):
             raise NotFoundError("Sebagian pengguna tidak ditemukan atau sudah dihapus.")
 
-        now = datetime.now(UTC)
         deleted_ids: list[int] = []
         skipped_current_user_count = 0
         for row in rows:
             if row.user_id == actor.id:
                 skipped_current_user_count += 1
                 continue
-            row.deleted_at = now
-            row.user.is_active = False
+            if isinstance(row, Teacher):
+                await self._hard_delete_teacher(row)
+            else:
+                await self._hard_delete_student(row)
             deleted_ids.append(row.id)
 
         await self._commit()
@@ -571,6 +571,94 @@ class MvpService:
             "skipped_current_user_count": skipped_current_user_count,
             "deleted_ids": deleted_ids,
         }
+
+    async def _hard_delete_teacher(self, teacher: Teacher) -> None:
+        await self._delete_school_user_references(teacher.user_id)
+        module_ids = select(LearningModule.id).where(LearningModule.teacher_id == teacher.id)
+        await self.session.execute(
+            delete(ModuleChunk)
+            .where(ModuleChunk.module_id.in_(module_ids))
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(LearningModule)
+            .where(LearningModule.teacher_id == teacher.id)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(TeachingAssignment)
+            .where(TeachingAssignment.teacher_id == teacher.id)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            update(SchoolClass)
+            .where(SchoolClass.homeroom_teacher_id == teacher.id)
+            .values(homeroom_teacher_id=None)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(Teacher).where(Teacher.id == teacher.id).execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(User).where(User.id == teacher.user_id).execution_options(synchronize_session=False)
+        )
+
+    async def _hard_delete_student(self, student: Student) -> None:
+        await self._delete_school_user_references(student.user_id)
+        chat_session_ids = select(ChatSession.id).where(ChatSession.student_id == student.id)
+        await self.session.execute(
+            delete(ChatMessage)
+            .where(ChatMessage.chat_session_id.in_(chat_session_ids))
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(ChatSession)
+            .where(ChatSession.student_id == student.id)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(ChatLimit)
+            .where(ChatLimit.student_id == student.id)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(ClassMigration)
+            .where(ClassMigration.student_id == student.id)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(Student).where(Student.id == student.id).execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(User).where(User.id == student.user_id).execution_options(synchronize_session=False)
+        )
+
+    async def _delete_school_user_references(self, user_id: int) -> None:
+        await self.session.execute(
+            update(AuditLog)
+            .where(AuditLog.user_id == user_id)
+            .values(user_id=None)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            update(ModerationViolation)
+            .where(ModerationViolation.user_id == user_id)
+            .values(user_id=None)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(ClassMigration)
+            .where(ClassMigration.migrated_by_admin_id == user_id)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(ExportLog).where(ExportLog.user_id == user_id).execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(RevokedToken)
+            .where(RevokedToken.user_id == user_id)
+            .execution_options(synchronize_session=False)
+        )
 
     async def import_students_from_csv(
         self,
@@ -1866,8 +1954,16 @@ class MvpService:
     async def delete_teacher_module(self, current_user: CurrentUser, module_id: int) -> dict[str, Any]:
         module = await self._get_owned_module(current_user, module_id)
         file_path = module.file_path
-        module.deleted_at = datetime.now(UTC)
-        module.status = ModuleStatus.ARCHIVED
+        await self.session.execute(
+            delete(ModuleChunk)
+            .where(ModuleChunk.module_id == module_id)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(
+            delete(LearningModule)
+            .where(LearningModule.id == module_id)
+            .execution_options(synchronize_session=False)
+        )
         await self._commit()
         if file_path:
             await self.storage.delete_module(file_path)

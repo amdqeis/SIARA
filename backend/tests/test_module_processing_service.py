@@ -35,7 +35,7 @@ class DummySession:
 
     async def execute(self, statement) -> None:
         values = getattr(statement, "_values", None)
-        if values is not None:
+        if values:
             parsed: dict[str, Any] = {}
             for column, value in values.items():
                 key = getattr(column, "key", str(column))
@@ -50,6 +50,14 @@ class DummySession:
 
     async def rollback(self) -> None:
         self.rollback_count += 1
+
+
+class DummyStorage:
+    def __init__(self) -> None:
+        self.deleted_paths: list[str] = []
+
+    async def delete_module(self, relative_path: str) -> None:
+        self.deleted_paths.append(relative_path)
 
 
 def build_module(module_id: int = 1) -> LearningModule:
@@ -71,6 +79,50 @@ def build_module(module_id: int = 1) -> LearningModule:
         processed_at=None,
         chunk_count=0,
     )
+
+
+@pytest.mark.anyio
+async def test_delete_teacher_module_hard_deletes_chunks_module_and_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = DummySession()
+    service = MvpService(session)
+    storage = DummyStorage()
+    service.storage = storage  # type: ignore[assignment]
+    module = build_module(module_id=7)
+
+    async def fake_get_owned_module(current_user, module_id: int) -> LearningModule:
+        assert current_user.id == 1
+        assert module_id == module.id
+        return module
+
+    audit_calls: list[dict[str, Any]] = []
+
+    async def fake_write_audit_log(**kwargs: Any) -> None:
+        audit_calls.append(kwargs)
+
+    monkeypatch.setattr(service, "_get_owned_module", fake_get_owned_module)
+    monkeypatch.setattr(service, "_write_audit_log", fake_write_audit_log)
+
+    current_user = type("CurrentUser", (), {"id": 1})()
+    result = await service.delete_teacher_module(current_user, module.id)
+
+    executed_sql = [str(statement) for statement in session.deletes]
+    assert result == {"deleted": True, "id": module.id}
+    assert len(executed_sql) == 2
+    assert "DELETE FROM module_chunks" in executed_sql[0]
+    assert "DELETE FROM modules" in executed_sql[1]
+    assert module.deleted_at is None
+    assert session.commit_count == 1
+    assert storage.deleted_paths == [module.file_path]
+    assert audit_calls == [
+        {
+            "user_id": current_user.id,
+            "action": "DELETE_MODULE",
+            "target_type": "modules",
+            "target_id": module.id,
+        }
+    ]
 
 
 @pytest.mark.anyio
@@ -176,7 +228,7 @@ async def test_process_module_entity_commits_progress_for_large_module(
     monkeypatch.setattr(
         mvp_module,
         "extract_text_from_path",
-        lambda _path: " ".join("panjang" for _ in range(5000)),
+        lambda _path: " ".join(" ".join("panjang" for _ in range(12)) + "." for _ in range(500)),
     )
 
     class SuccessfulEmbeddingClient:

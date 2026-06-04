@@ -34,7 +34,7 @@ Verifikasi konteks terakhir: 24 Mei 2026.
 - Admin CRUD aktif untuk user, teacher, student, class, subject, class-subject, academic year, dan teaching assignment.
 - Create/update user generik tidak dipakai untuk membuat role teacher/student tanpa profile; role tersebut diarahkan lewat endpoint profile masing-masing.
 - Import siswa mendukung CSV dan XLSX; XLS lama tidak masuk scope.
-- Delete user menonaktifkan `users.is_active`; delete teacher/student melakukan soft delete profile dan menonaktifkan user terkait.
+- Delete user generik menonaktifkan `users.is_active`; delete teacher/student melakukan hard delete profile, user terkait, dan data relasi milik profile tersebut.
 - Class, subject, class-subject, teaching assignment, dan module memiliki `deleted_at`; sebagian read model masih perlu audit soft delete lanjutan.
 - Teaching assignment divalidasi terhadap guru aktif, subject tersedia di class, dan scope aktif tidak duplikat.
 
@@ -47,7 +47,7 @@ Verifikasi konteks terakhir: 24 Mei 2026.
 - `file_path` berupa path relatif seperti `modules/docx/2026/05/modul-ai-dasar-<uuid>.docx`; `file_url` mengikuti static mount seperti `/static/modules/docx/2026/05/modul-ai-dasar-<uuid>.docx`.
 - Upload membuat modul langsung `published`, menyimpan metadata dengan `processing_status=pending`, lalu menjadwalkan processing internal FastAPI background task.
 - Update file mengganti metadata file dan menghapus file lama setelah commit database sukses.
-- Delete module melakukan soft delete row, mengubah status ke `archived`, dan menghapus file fisik.
+- Delete module guru melakukan hard delete row modul, menghapus seluruh `module_chunks`, dan menghapus file fisik.
 - Admin dapat menjalankan process/reprocess manual melalui endpoint module processing.
 - Status processing modul sekarang dipisahkan dari status bisnis modul: `pending`, `processing`, `processed`, dan `failed`.
 - Worker production seperti Celery/RQ/Arq dan object storage belum tersedia.

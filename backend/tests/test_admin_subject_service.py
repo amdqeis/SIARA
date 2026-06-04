@@ -7,6 +7,7 @@ import pytest
 from app.core.constants import UserRole
 from app.core.exceptions import ConflictError
 from app.core.rbac import CurrentUser
+from app.models.students import Student
 from app.models.subjects import ClassSubject, Subject
 from app.models.teachers import Teacher
 from app.models.users import User
@@ -25,7 +26,9 @@ class FakeSession:
     def __init__(self) -> None:
         self.scalar_handler = None
         self.scalars_handler = None
+        self.get_handler = None
         self.added: list[object] = []
+        self.executed: list[str] = []
         self.commit_calls = 0
         self.rollback_calls = 0
         self.refresh_calls = 0
@@ -39,6 +42,14 @@ class FakeSession:
         if self.scalars_handler is None:
             return FakeScalarResult([])
         return FakeScalarResult(self.scalars_handler(str(stmt)))
+
+    async def get(self, model, row_id, **_kwargs):
+        if self.get_handler is None:
+            return None
+        return self.get_handler(model, row_id)
+
+    async def execute(self, stmt):
+        self.executed.append(str(stmt))
 
     def add(self, value):
         self.added.append(value)
@@ -64,7 +75,7 @@ def admin_actor() -> CurrentUser:
 
 
 @pytest.mark.anyio
-async def test_bulk_delete_school_users_soft_deletes_rows_and_skips_current_actor() -> None:
+async def test_bulk_delete_school_users_hard_deletes_rows_and_skips_current_actor() -> None:
     session = FakeSession()
     teacher_a = Teacher(id=1, user_id=11, nip="NIP-1")
     teacher_a.user = User(id=11, name="Guru A", email="a@example.com", password_hash="x", role=UserRole.TEACHER, is_active=True)
@@ -81,11 +92,75 @@ async def test_bulk_delete_school_users_soft_deletes_rows_and_skips_current_acto
         "skipped_current_user_count": 1,
         "deleted_ids": [1],
     }
-    assert teacher_a.deleted_at is not None
-    assert teacher_a.user.is_active is False
+    executed_sql = "\n".join(session.executed)
+    assert teacher_a.deleted_at is None
+    assert teacher_a.user.is_active is True
     assert teacher_b.deleted_at is None
     assert teacher_b.user.is_active is True
+    assert "DELETE FROM modules" in executed_sql
+    assert "DELETE FROM teaching_assignments" in executed_sql
+    assert "UPDATE classes SET homeroom_teacher_id" in executed_sql
+    assert "DELETE FROM teachers" in executed_sql
+    assert "DELETE FROM users" in executed_sql
+    assert "teachers.id = :id_1" in executed_sql
+    assert "users.id = :id_1" in executed_sql
     assert session.commit_calls >= 1
+
+
+@pytest.mark.anyio
+async def test_delete_teacher_hard_deletes_profile_user_and_relations() -> None:
+    session = FakeSession()
+    teacher = Teacher(id=7, user_id=17, nip="NIP-7")
+    teacher.user = User(id=17, name="Guru", email="guru@example.com", password_hash="x", role=UserRole.TEACHER, is_active=True)
+    session.get_handler = lambda model, row_id: teacher if model is Teacher and row_id == 7 else None
+
+    service = MvpService(session)  # type: ignore[arg-type]
+
+    result = await service.delete_teacher(7, actor=admin_actor())
+
+    executed_sql = "\n".join(session.executed)
+    assert result == {"deleted": True, "id": 7}
+    assert teacher.deleted_at is None
+    assert teacher.user.is_active is True
+    assert "UPDATE audit_logs SET user_id" in executed_sql
+    assert "UPDATE moderation_violations SET user_id" in executed_sql
+    assert "DELETE FROM export_logs" in executed_sql
+    assert "DELETE FROM revoked_tokens" in executed_sql
+    assert "DELETE FROM module_chunks" in executed_sql
+    assert "DELETE FROM modules" in executed_sql
+    assert "DELETE FROM teaching_assignments" in executed_sql
+    assert "UPDATE classes SET homeroom_teacher_id" in executed_sql
+    assert "DELETE FROM teachers" in executed_sql
+    assert "DELETE FROM users" in executed_sql
+    assert session.commit_calls >= 2
+
+
+@pytest.mark.anyio
+async def test_delete_student_hard_deletes_profile_user_and_relations() -> None:
+    session = FakeSession()
+    student = Student(id=8, user_id=18, nis="NIS-8", class_id=1)
+    student.user = User(id=18, name="Siswa", email="siswa@example.com", password_hash="x", role=UserRole.STUDENT, is_active=True)
+    session.get_handler = lambda model, row_id: student if model is Student and row_id == 8 else None
+
+    service = MvpService(session)  # type: ignore[arg-type]
+
+    result = await service.delete_student(8, actor=admin_actor())
+
+    executed_sql = "\n".join(session.executed)
+    assert result == {"deleted": True, "id": 8}
+    assert student.deleted_at is None
+    assert student.user.is_active is True
+    assert "UPDATE audit_logs SET user_id" in executed_sql
+    assert "UPDATE moderation_violations SET user_id" in executed_sql
+    assert "DELETE FROM export_logs" in executed_sql
+    assert "DELETE FROM revoked_tokens" in executed_sql
+    assert "DELETE FROM chat_messages" in executed_sql
+    assert "DELETE FROM chat_sessions" in executed_sql
+    assert "DELETE FROM chat_limits" in executed_sql
+    assert "DELETE FROM class_migrations" in executed_sql
+    assert "DELETE FROM students" in executed_sql
+    assert "DELETE FROM users" in executed_sql
+    assert session.commit_calls >= 2
 
 
 @pytest.mark.anyio

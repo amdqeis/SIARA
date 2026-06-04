@@ -258,7 +258,7 @@
             {{ bulkDeleteSummary }}
           </p>
           <p class="field-hint">
-            Akun terkait akan dinonaktifkan dan data pada tab {{ activeTab === 'guru' ? 'guru' : 'siswa' }} akan dihapus secara massal.
+            Akun terkait dan data relasinya akan dihapus permanen dari database.
           </p>
         </div>
         <div class="modal-footer">
@@ -928,7 +928,7 @@ async function submitPasswordReset() {
 
 async function handleDeleteUser(user) {
   const confirmed = window.confirm(
-    `Hapus ${user.role === 'guru' ? 'guru' : 'siswa'} "${user.name}"? Akun terkait akan dinonaktifkan.`
+    `Hapus ${user.role === 'guru' ? 'guru' : 'siswa'} "${user.name}" secara permanen? Akun terkait dan data relasinya akan dihapus dari database.`
   )
   if (!confirmed) return
 

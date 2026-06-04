@@ -173,10 +173,14 @@ function confirmDelete(mod) {
   showDeleteModal.value = true
 }
 
-function handleDelete() {
+async function handleDelete() {
   if (deletingModule.value) {
-    modulStore.deleteModule(deletingModule.value.id)
-    showToast('Modul berhasil dihapus', 'success')
+    try {
+      await modulStore.deleteModule(deletingModule.value.id)
+      showToast('Modul berhasil dihapus permanen', 'success')
+    } catch (error) {
+      showToast(error.message || 'Gagal menghapus modul', 'error')
+    }
   }
   showDeleteModal.value = false
   deletingModule.value = null

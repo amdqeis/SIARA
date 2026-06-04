@@ -13,7 +13,7 @@
         <p class="delete-text">
           Apakah Anda yakin ingin menghapus modul 
           <strong>"{{ moduleName }}"</strong>? 
-          Tindakan ini tidak dapat dibatalkan.
+          Modul, chunk AI, dan file materi akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.
         </p>
       </div>
       <div class="modal-footer delete-footer">

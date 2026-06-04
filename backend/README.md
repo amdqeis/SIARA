@@ -414,7 +414,7 @@ Endpoint yang tersedia:
 - `PUT /api/teacher/modules/{id}`
   Update metadata modul, dan opsional ganti file PDF, DOCX, atau PPTX. File lama baru dihapus setelah file baru tersimpan dan commit database sukses.
 - `DELETE /api/teacher/modules/{id}`
-  Hapus metadata modul dan file fisik secara aman.
+  Hapus modul permanen, termasuk metadata, chunk AI, dan file fisik.
 - `GET /api/admin/modules`
   Daftar modul untuk admin.
 - `GET /api/admin/modules/{id}`

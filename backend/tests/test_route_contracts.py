@@ -77,6 +77,13 @@ class StubService:
             "chunk_count": 0 if kwargs.get("filename") else 3,
         }
 
+    async def delete_teacher_module(self, current_user, module_id):
+        self.calls["delete_teacher_module"] = {
+            "current_user": current_user,
+            "module_id": module_id,
+        }
+        return {"deleted": True, "id": module_id}
+
     async def get_admin_module(self, module_id):
         self.calls["get_admin_module"] = {"module_id": module_id}
         return {
@@ -375,6 +382,23 @@ async def test_teacher_module_update_accepts_docx_and_reprocesses() -> None:
     assert response.json()["data"]["mime_type"] == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     assert response.json()["data"]["processing_status"] == "pending"
     assert background_calls == [(7, True)]
+
+
+@pytest.mark.anyio
+async def test_teacher_module_delete_returns_standard_success() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
+    app.dependency_overrides[get_mvp_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.delete("/api/teacher/modules/7")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["delete_teacher_module"]["module_id"] == 7
+    assert stub.calls["delete_teacher_module"]["current_user"].role == UserRole.TEACHER
+    assert response.json()["data"] == {"deleted": True, "id": 7}
 
 
 @pytest.mark.anyio
