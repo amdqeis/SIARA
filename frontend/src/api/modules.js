@@ -60,3 +60,20 @@ export async function archiveModule(id) {
   const res = await apiClient.patch(`/admin/modules/${id}/archive`)
   return res.data
 }
+
+export async function deleteAdminModule(id) {
+  const res = await apiClient.delete(`/admin/modules/${id}`)
+  return res.data
+}
+
+export async function processAdminModule(id, forceReindex = true) {
+  const res = await apiClient.post(`/admin/modules/${id}/process`, {
+    force_reindex: forceReindex
+  })
+  return res.data
+}
+
+export async function listAdminModuleChunks(id) {
+  const res = await apiClient.get(`/admin/modules/${id}/chunks`)
+  return res.data
+}

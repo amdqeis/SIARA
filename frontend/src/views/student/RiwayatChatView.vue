@@ -22,6 +22,12 @@
       </button>
     </div>
 
+    <!-- Subject Load Error -->
+    <div v-if="subjectLoadError" class="error-inline" role="alert">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      Filter mata pelajaran tidak tersedia: {{ subjectLoadError }}
+    </div>
+
     <!-- Toolbar: Search + Filter + View Toggle -->
     <div class="toolbar">
       <div class="search-box">
@@ -281,6 +287,7 @@ const activeTab = ref('semua')
 const viewMode = ref('list')
 const showFilter = ref(false)
 const subjects = ref([])
+const subjectLoadError = ref('')
 
 // Sync search query to store
 watch(searchQuery, (val) => {
@@ -300,6 +307,7 @@ onMounted(async () => {
     subjects.value = await listStudentSubjects()
   } catch (err) {
     console.error('Failed to load student subjects:', err)
+    subjectLoadError.value = err.message || 'Gagal memuat daftar mata pelajaran.'
   }
   historiStore.resetFilters()
 })
@@ -385,6 +393,20 @@ function exportPdf(item) {
 .page-subtitle {
   font-size: 13.5px;
   color: var(--text-secondary);
+}
+
+/* Inline error for subjects */
+.error-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-sm);
+  color: #dc2626;
+  font-size: 12.5px;
+  margin-bottom: 8px;
 }
 
 /* ============================

@@ -4,11 +4,11 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.routes.deps import get_mvp_service
+from app.api.routes.deps import get_audit_log_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import require_roles
-from app.services.mvp import MvpService
+from app.services.audit_log_service import AuditLogService
 
 router = APIRouter(dependencies=[Depends(require_roles(UserRole.ADMIN))])
 
@@ -26,7 +26,7 @@ async def list_audit_logs(
     end_date: date | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="desc"),
-    service: MvpService = Depends(get_mvp_service),
+    service: AuditLogService = Depends(get_audit_log_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.list_audit_logs(

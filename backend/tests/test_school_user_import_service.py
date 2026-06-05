@@ -9,9 +9,13 @@ from app.common.school_user_import import ADMIN_HEADERS, STUDENT_HEADERS, TEACHE
 from app.core.constants import UserRole
 from app.core.exceptions import BadRequestError
 from app.core.rbac import CurrentUser
+from app.core.security import verify_password
 from app.models.classes import SchoolClass
+from app.models.students import Student
 from app.models.subjects import Subject
-from app.services.mvp import MvpService
+from app.models.teachers import Teacher
+from app.models.users import User
+from app.services.import_service import ImportService
 
 
 class FakeScalarResult:
@@ -48,6 +52,9 @@ class FakeSession:
 
     async def get(self, model, row_id):
         return self.get_map.get((model, row_id))
+
+    async def scalar(self, stmt):
+        return None
 
     def add(self, value):
         self.added.append(value)
@@ -166,6 +173,7 @@ def build_sheet_xml(rows: list[list[str]], strings: list[str], string_index: dic
 
 def build_workbook(
     *,
+    admin_row: list[str] | None = None,
     guru_headers: list[str] | None = None,
     siswa_headers: list[str] | None = None,
     guru_row: list[str] | None = None,
@@ -174,7 +182,7 @@ def build_workbook(
     return build_named_xlsx_bytes(
         {
             "Guide": [["TEMPLATE IMPORT USER SEKOLAH"]],
-            "Admin": [ADMIN_HEADERS, ["Admin 1", "admin1@example.com", "secret123"]],
+            "Admin": [ADMIN_HEADERS, admin_row or ["Admin 1", "admin1@example.com", "secret123"]],
             "Guru": [
                 guru_headers or TEACHER_HEADERS,
                 guru_row or ["Guru 1", "guru1@example.com", "secret123", "NIP001", "7A", "7A|Matematika"],
@@ -187,23 +195,23 @@ def build_workbook(
     )
 
 
-def build_service(monkeypatch: pytest.MonkeyPatch) -> tuple[MvpService, FakeSession]:
+def build_service(monkeypatch: pytest.MonkeyPatch) -> tuple[ImportService, FakeSession]:
     session = FakeSession()
-    service = MvpService(session)  # type: ignore[arg-type]
+    service = ImportService(session)  # type: ignore[arg-type]
     monkeypatch.setattr(
         service,
         "_build_class_lookup",
-        fake_build_class_lookup.__get__(service, MvpService),
+        fake_build_class_lookup.__get__(service, ImportService),
     )
     monkeypatch.setattr(
         service,
         "_build_subject_lookup",
-        fake_build_subject_lookup.__get__(service, MvpService),
+        fake_build_subject_lookup.__get__(service, ImportService),
     )
     monkeypatch.setattr(
         service,
         "_build_class_subject_scope_set",
-        fake_build_class_subject_scope_set.__get__(service, MvpService),
+        fake_build_class_subject_scope_set.__get__(service, ImportService),
     )
     return service, session
 
@@ -250,6 +258,114 @@ async def test_import_school_users_accepts_current_template_format(monkeypatch: 
     assert result["valid_count"] == 3
     assert result["created_count"] == 0
     assert session.commit_calls == 0
+
+
+@pytest.mark.anyio
+async def test_import_school_users_hashes_passwords_with_bcrypt(monkeypatch: pytest.MonkeyPatch) -> None:
+    service, session = build_service(monkeypatch)
+    workbook = build_workbook(
+        guru_row=["Guru 1", "guru1@example.com", "secret123", "NIP001", "", "7A|Matematika"],
+        siswa_row=["Siswa 1", "siswa1@example.com", "secret123", "NIS001", "7A"],
+    )
+
+    result = await service.import_school_users_from_excel(workbook, actor=actor(), dry_run=False)
+
+    imported_users = [
+        row
+        for row in session.added
+        if isinstance(row, User)
+    ]
+    imported_users.extend(
+        row.user
+        for row in session.added
+        if isinstance(row, (Teacher, Student))
+    )
+
+    assert result["error_count"] == 0
+    assert result["created_count"] == 3
+    assert len(imported_users) == 3
+    assert session.commit_calls == 2
+    for user in imported_users:
+        assert user.password_hash != "secret123"
+        assert user.password_hash.startswith("$2")
+        assert verify_password("secret123", user.password_hash) is True
+
+
+@pytest.mark.anyio
+async def test_import_school_users_trims_excel_password_whitespace(monkeypatch: pytest.MonkeyPatch) -> None:
+    service, session = build_service(monkeypatch)
+    workbook = build_workbook(
+        admin_row=["Admin 1", "admin1@example.com", " secret123 "],
+        guru_row=["Guru 1", "guru1@example.com", " secret123 ", "NIP001", "", "7A|Matematika"],
+        siswa_row=["Siswa 1", "siswa1@example.com", " secret123 ", "NIS001", "7A"],
+    )
+
+    result = await service.import_school_users_from_excel(workbook, actor=actor(), dry_run=False)
+
+    imported_users = [
+        row
+        for row in session.added
+        if isinstance(row, User)
+    ]
+    imported_users.extend(
+        row.user
+        for row in session.added
+        if isinstance(row, (Teacher, Student))
+    )
+
+    assert result["error_count"] == 0
+    assert len(imported_users) == 3
+    for user in imported_users:
+        assert verify_password("secret123", user.password_hash) is True
+        assert verify_password(" secret123 ", user.password_hash) is False
+
+
+@pytest.mark.anyio
+async def test_import_school_users_rejects_blank_password_after_trim(monkeypatch: pytest.MonkeyPatch) -> None:
+    service, session = build_service(monkeypatch)
+    workbook = build_workbook(
+        admin_row=["Admin 1", "admin1@example.com", "   "],
+        guru_row=["Guru 1", "guru1@example.com", "secret123", "NIP001", "", "7A|Matematika"],
+        siswa_row=["Siswa 1", "siswa1@example.com", "secret123", "NIS001", "7A"],
+    )
+
+    result = await service.import_school_users_from_excel(workbook, actor=actor(), dry_run=False)
+
+    assert result["error_count"] == 1
+    assert result["created_count"] == 0
+    assert result["errors"][0]["sheet"] == "Admin"
+    assert result["errors"][0]["field"] == "password"
+    assert session.commit_calls == 0
+    assert not session.added
+
+
+@pytest.mark.anyio
+async def test_legacy_student_import_sends_normalized_password_to_student_service(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, session = build_service(monkeypatch)
+    session.get_map[(SchoolClass, 1)] = SchoolClass(id=1, name="7A", grade_level=7, academic_year_id=1)
+    created_payloads = []
+
+    class FakeStudentService:
+        def __init__(self, service_session):
+            assert service_session is session
+
+        async def create_student(self, payload, actor):
+            assert actor is None
+            created_payloads.append(payload)
+
+    monkeypatch.setattr("app.services.student_service.StudentService", FakeStudentService)
+    csv_bytes = (
+        b"name,email,password,nis,class_id,gender,date_of_birth,phone,address\n"
+        b" Siswa 1 , siswa1@example.com , secret123 , NIS001 , 1 ,,,,\n"
+    )
+
+    result = await service.import_students_from_csv(csv_bytes, actor=actor(), dry_run=False)
+
+    assert result["error_count"] == 0
+    assert result["created_count"] == 1
+    assert created_payloads[0]["password"] == "secret123"
 
 
 @pytest.mark.anyio

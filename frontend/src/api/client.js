@@ -41,10 +41,14 @@ apiClient.interceptors.response.use(
         }
       }
 
-      // Extract error message from backend response
+      // Extract error message from backend response.
+      // Backend wraps errors as: { success: false, error: { code, message, ... } }
+      // FastAPI validation errors use: { detail: "..." } or { detail: [...] }
+      const data = error.response.data
       const message =
-        error.response.data?.detail ||
-        error.response.data?.message ||
+        data?.error?.message ||          // AppError format: { error: { message } }
+        data?.detail ||                  // FastAPI default / HTTPException format
+        data?.message ||                 // fallback for plain { message } shapes
         'Terjadi kesalahan pada server.'
       return Promise.reject(new Error(message))
     }

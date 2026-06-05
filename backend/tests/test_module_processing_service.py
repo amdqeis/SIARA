@@ -9,8 +9,8 @@ from app.core.exceptions import BadRequestError, UpstreamTimeoutError
 from app.db import import_models as _import_models  # noqa: F401
 from app.models.module_processing import ModuleChunk
 from app.models.modules import LearningModule
-from app.services import mvp as mvp_module
-from app.services.mvp import MvpService
+from app.services import module_service as mvp_module
+from app.services.module_service import ModuleService
 
 
 class DummySession:
@@ -86,7 +86,7 @@ async def test_delete_teacher_module_hard_deletes_chunks_module_and_file(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     session = DummySession()
-    service = MvpService(session)
+    service = ModuleService(session)
     storage = DummyStorage()
     service.storage = storage  # type: ignore[assignment]
     module = build_module(module_id=7)
@@ -126,9 +126,51 @@ async def test_delete_teacher_module_hard_deletes_chunks_module_and_file(
 
 
 @pytest.mark.anyio
+async def test_delete_admin_module_hard_deletes_chunks_module_and_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = DummySession()
+    service = ModuleService(session)
+    storage = DummyStorage()
+    service.storage = storage  # type: ignore[assignment]
+    module = build_module(module_id=9)
+
+    async def fake_require_module(module_id: int) -> LearningModule:
+        assert module_id == module.id
+        return module
+
+    audit_calls: list[dict[str, Any]] = []
+
+    async def fake_write_audit_log(**kwargs: Any) -> None:
+        audit_calls.append(kwargs)
+
+    monkeypatch.setattr(service, "_require_module", fake_require_module)
+    monkeypatch.setattr(service, "_write_audit_log", fake_write_audit_log)
+
+    current_user = type("CurrentUser", (), {"id": 2})()
+    result = await service.delete_admin_module(module.id, current_user)
+
+    executed_sql = [str(statement) for statement in session.deletes]
+    assert result == {"deleted": True, "id": module.id}
+    assert len(executed_sql) == 2
+    assert "DELETE FROM module_chunks" in executed_sql[0]
+    assert "DELETE FROM modules" in executed_sql[1]
+    assert session.commit_count == 1
+    assert storage.deleted_paths == [module.file_path]
+    assert audit_calls == [
+        {
+            "user_id": current_user.id,
+            "action": "ADMIN_DELETE_MODULE",
+            "target_type": "modules",
+            "target_id": module.id,
+        }
+    ]
+
+
+@pytest.mark.anyio
 async def test_process_module_transitions_to_processed(monkeypatch: pytest.MonkeyPatch) -> None:
     session = DummySession()
-    service = MvpService(session)
+    service = ModuleService(session)
     module = build_module()
 
     async def fake_require_module(module_id: int) -> LearningModule:
@@ -164,7 +206,7 @@ async def test_process_module_marks_failed_when_extraction_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     session = DummySession()
-    service = MvpService(session)
+    service = ModuleService(session)
     module = build_module()
 
     async def fake_require_module(module_id: int) -> LearningModule:
@@ -191,7 +233,7 @@ async def test_process_module_entity_keeps_chunks_when_embedding_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     session = DummySession()
-    service = MvpService(session)
+    service = ModuleService(session)
     module = build_module()
 
     monkeypatch.setattr(
@@ -222,7 +264,7 @@ async def test_process_module_entity_commits_progress_for_large_module(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     session = DummySession()
-    service = MvpService(session)
+    service = ModuleService(session)
     module = build_module()
 
     monkeypatch.setattr(

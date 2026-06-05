@@ -6,13 +6,13 @@ from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, UploadFile
 
-from app.api.routes.deps import get_mvp_service
+from app.api.routes.deps import get_module_service
 from app.common.responses import SuccessResponse
 from app.core.constants import ModuleStatus, UserRole
 from app.core.exceptions import BadRequestError
 from app.core.rbac import CurrentUser, require_roles
 from app.schemas.modules import ModuleCreatePayload, ModuleUpdate
-from app.services.mvp import MvpService
+from app.services.module_service import ModuleService
 
 router = APIRouter()
 
@@ -37,7 +37,7 @@ async def list_teacher_modules(
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="desc"),
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
-    service: MvpService = Depends(get_mvp_service),
+    service: ModuleService = Depends(get_module_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.list_teacher_modules(
@@ -61,7 +61,7 @@ async def create_teacher_module(
     payload: str = Form(...),
     file: UploadFile = File(...),
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
-    service: MvpService = Depends(get_mvp_service),
+    service: ModuleService = Depends(get_module_service),
 ) -> SuccessResponse:
     _validate_module_upload_filename(file.filename)
     data = ModuleCreatePayload.model_validate(json.loads(payload))
@@ -72,8 +72,8 @@ async def create_teacher_module(
         content=await file.read(),
         content_type=file.content_type or "application/octet-stream",
     )
-    if isinstance(service, MvpService):
-        background_tasks.add_task(MvpService.process_module_background, module["id"])
+    if isinstance(service, ModuleService):
+        background_tasks.add_task(ModuleService.process_module_background, module["id"])
     return SuccessResponse(
         data=module
     )
@@ -83,7 +83,7 @@ async def create_teacher_module(
 async def get_teacher_module(
     id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
-    service: MvpService = Depends(get_mvp_service),
+    service: ModuleService = Depends(get_module_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.get_teacher_module(current_user, id))
 
@@ -95,7 +95,7 @@ async def update_teacher_module(
     payload: str = Form(...),
     file: UploadFile | None = File(default=None),
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
-    service: MvpService = Depends(get_mvp_service),
+    service: ModuleService = Depends(get_module_service),
 ) -> SuccessResponse:
     if file is not None:
         _validate_module_upload_filename(file.filename)
@@ -108,8 +108,8 @@ async def update_teacher_module(
         content=await file.read() if file is not None else None,
         content_type=(file.content_type or "application/octet-stream") if file is not None else None,
     )
-    if file is not None and isinstance(service, MvpService):
-        background_tasks.add_task(MvpService.process_module_background, module["id"], True)
+    if file is not None and isinstance(service, ModuleService):
+        background_tasks.add_task(ModuleService.process_module_background, module["id"], True)
     return SuccessResponse(data=module)
 
 
@@ -117,7 +117,7 @@ async def update_teacher_module(
 async def delete_teacher_module(
     id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
-    service: MvpService = Depends(get_mvp_service),
+    service: ModuleService = Depends(get_module_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.delete_teacher_module(current_user, id))
 
@@ -137,7 +137,7 @@ async def list_admin_modules(
     end_date: date | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="desc"),
-    service: MvpService = Depends(get_mvp_service),
+    service: ModuleService = Depends(get_module_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.list_admin_modules(
@@ -159,7 +159,7 @@ async def list_admin_modules(
     response_model=SuccessResponse,
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
-async def get_admin_module(id: int, service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+async def get_admin_module(id: int, service: ModuleService = Depends(get_module_service)) -> SuccessResponse:
     return SuccessResponse(data=await service.get_admin_module(id))
 
 
@@ -171,6 +171,19 @@ async def get_admin_module(id: int, service: MvpService = Depends(get_mvp_servic
 async def archive_module(
     id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: ModuleService = Depends(get_module_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.archive_module(id, current_user))
+
+
+@router.delete(
+    "/admin/modules/{id}",
+    response_model=SuccessResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+async def delete_admin_module(
+    id: int,
+    current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
+    service: ModuleService = Depends(get_module_service),
+) -> SuccessResponse:
+    return SuccessResponse(data=await service.delete_admin_module(id, current_user))

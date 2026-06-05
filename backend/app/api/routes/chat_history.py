@@ -4,11 +4,11 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.routes.deps import get_mvp_service
+from app.api.routes.deps import get_chat_history_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import CurrentUser, require_roles
-from app.services.mvp import MvpService
+from app.services.chat_history_service import ChatHistoryService
 
 router = APIRouter()
 
@@ -30,7 +30,7 @@ async def list_admin_chat_history(
     search: str | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="desc"),
-    service: MvpService = Depends(get_mvp_service),
+    service: ChatHistoryService = Depends(get_chat_history_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.list_admin_chat_history(
@@ -65,7 +65,7 @@ async def list_teacher_chat_history(
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="desc"),
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
-    service: MvpService = Depends(get_mvp_service),
+    service: ChatHistoryService = Depends(get_chat_history_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.list_teacher_chat_history(
@@ -98,7 +98,7 @@ async def list_student_chat_history(
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="desc"),
     current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),
-    service: MvpService = Depends(get_mvp_service),
+    service: ChatHistoryService = Depends(get_chat_history_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.list_student_chat_history(

@@ -8,8 +8,15 @@ import pytest
 from app.core.constants import ExportType, MessageSenderType, ModuleProcessingStatus, ModuleStatus, UserRole
 from app.core.exceptions import BadRequestError
 from app.core.security import hash_password, verify_password
+from app.models.users import User
 from app.scripts.seed_data import DEMO_CREDENTIALS, build_seed_blueprint
-from app.scripts.seed_demo import _clear_demo_modules, _ensure_non_production_seed, reset_database, seed_demo
+from app.scripts.seed_demo import (
+    _clear_demo_modules,
+    _ensure_non_production_seed,
+    reset_database,
+    seed_demo,
+    seed_users_and_profiles,
+)
 
 
 def test_seed_blueprint_covers_expected_record_counts() -> None:
@@ -150,6 +157,62 @@ def test_seed_demo_credentials_are_deterministic_and_hashable() -> None:
         hashed = hash_password(credentials["password"])
         assert verify_password(credentials["password"], hashed) is True
         assert hashed.startswith("$2")
+
+
+@pytest.mark.asyncio
+async def test_seed_users_and_profiles_uses_security_hash_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    def fake_hash_password(password: str) -> str:
+        calls.append(password)
+        return f"hashed:{password}"
+
+    class DummySession:
+        def __init__(self) -> None:
+            self.added_users: list[User] = []
+            self.flush_calls = 0
+
+        def add_all(self, rows) -> None:
+            for row in rows:
+                if isinstance(row, User):
+                    self.added_users.append(row)
+
+        async def flush(self) -> None:
+            self.flush_calls += 1
+
+    blueprint = {
+        "users": [
+            {
+                "id": 1,
+                "name": "Admin",
+                "email": "admin@example.com",
+                "password": "secret-admin",
+                "role": UserRole.ADMIN,
+                "is_active": True,
+            },
+            {
+                "id": 2,
+                "name": "Siswa",
+                "email": "siswa@example.com",
+                "password": "secret-student",
+                "role": UserRole.STUDENT,
+                "is_active": True,
+            },
+        ],
+        "teachers": [],
+    }
+    session = DummySession()
+
+    monkeypatch.setattr("app.scripts.seed_demo.hash_password", fake_hash_password)
+
+    await seed_users_and_profiles(session, blueprint)
+
+    assert calls == ["secret-admin", "secret-student"]
+    assert [user.password_hash for user in session.added_users] == [
+        "hashed:secret-admin",
+        "hashed:secret-student",
+    ]
+    assert session.flush_calls == 2
 
 
 def test_legacy_password_hashes_are_not_supported() -> None:

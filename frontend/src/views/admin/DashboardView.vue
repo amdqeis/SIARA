@@ -8,6 +8,12 @@
       </div>
     </div>
 
+    <!-- Error Banner -->
+    <div v-if="errorMsg" class="error-banner" role="alert">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      {{ errorMsg }}
+    </div>
+
     <!-- Stats Grid -->
     <div class="stats-grid">
       <div class="stat-card" id="stat-total-students">
@@ -177,6 +183,7 @@ const dashboardStore = useDashboardStore()
 const subjects = ref([])
 const monitoringEvents = ref([])
 const loading = ref(false)
+const errorMsg = ref('')
 
 onMounted(async () => {
   loading.value = true
@@ -226,6 +233,7 @@ onMounted(async () => {
     })
   } catch (err) {
     console.error('Failed to load admin dashboard data:', err)
+    errorMsg.value = err.message || 'Gagal memuat data dashboard. Coba muat ulang halaman.'
   } finally {
     loading.value = false
   }
@@ -244,6 +252,20 @@ onMounted(async () => {
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; }
 .page-title { font-size: 22px; font-weight: 700; color: var(--text-primary); }
 .page-subtitle { font-size: 13px; color: var(--text-secondary); margin-top: 3px; }
+
+/* Error Banner */
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-md);
+  color: #dc2626;
+  font-size: 13px;
+  font-weight: 500;
+}
 
 /* Stats Grid */
 .stats-grid {

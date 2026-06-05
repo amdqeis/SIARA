@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
-from app.api.routes.deps import get_mvp_service
+from app.api.routes.deps import get_import_service, get_student_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.exceptions import BadRequestError
 from app.core.rbac import CurrentUser, require_roles
 from app.schemas.students import StudentCreate, StudentUpdate
-from app.services.mvp import MvpService
+from app.services.import_service import ImportService
+from app.services.student_service import StudentService
 
 router = APIRouter(dependencies=[Depends(require_roles(UserRole.ADMIN))])
 
@@ -21,7 +22,7 @@ async def list_students(
     class_id: int | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="asc"),
-    service: MvpService = Depends(get_mvp_service),
+    service: StudentService = Depends(get_student_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.list_students(
@@ -39,7 +40,7 @@ async def list_students(
 async def create_student(
     payload: StudentCreate,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: StudentService = Depends(get_student_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.create_student(payload.model_dump(), actor=current_user))
 
@@ -49,7 +50,7 @@ async def import_students(
     file: UploadFile = File(...),
     dry_run: bool = Form(default=False),
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: ImportService = Depends(get_import_service),
 ) -> SuccessResponse:
     filename = (file.filename or "").lower()
     content = await file.read()
@@ -73,7 +74,7 @@ async def import_students(
 
 
 @router.get("/{id}", response_model=SuccessResponse)
-async def get_student(id: int, service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+async def get_student(id: int, service: StudentService = Depends(get_student_service)) -> SuccessResponse:
     return SuccessResponse(data=await service.get_student_detail(id))
 
 
@@ -82,7 +83,7 @@ async def update_student(
     id: int,
     payload: StudentUpdate,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: StudentService = Depends(get_student_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.update_student(id, payload.model_dump(), actor=current_user)
@@ -93,6 +94,6 @@ async def update_student(
 async def delete_student(
     id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: StudentService = Depends(get_student_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.delete_student(id, actor=current_user))

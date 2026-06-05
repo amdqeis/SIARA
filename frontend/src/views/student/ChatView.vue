@@ -239,6 +239,11 @@ onMounted(async () => {
     }
   } catch (err) {
     console.error('Failed to load chat view:', err)
+    messages.value.push({
+      id: 'load-error',
+      role: 'ai',
+      content: `Maaf, terjadi masalah saat memuat chat: **${err.message || 'Gagal terhubung ke server'}**. Coba muat ulang halaman.`
+    })
   } finally {
     loading.value = false
     scrollToBottom()

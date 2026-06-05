@@ -9,7 +9,7 @@ from app.integrations.ai.client import AIResponse, AIUsage, GeminiAIClient
 @pytest.mark.anyio
 async def test_generate_answer_with_usage_returns_provider_token_counts(monkeypatch) -> None:
     def fake_generate_sync(prompt: str) -> AIResponse:
-        assert "Pertanyaan siswa:" in prompt
+        assert "PERTANYAAN_SISWA" in prompt
         return AIResponse(
             text="Jawaban dari Gemini.",
             usage=AIUsage(input_tokens=12, output_tokens=5, total_tokens=17),

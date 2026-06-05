@@ -8,3 +8,10 @@ export async function exportChatHistoryPdf(filters = {}) {
   const res = await apiClient.post('/exports/chat-history/pdf', { filters })
   return res.data
 }
+
+export async function downloadAdminExport(exportId) {
+  const res = await apiClient.get(`/files/exports/${exportId}/download`, {
+    responseType: 'blob'
+  })
+  return res
+}

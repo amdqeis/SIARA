@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from app.api.routes.deps import get_mvp_service
+from app.api.routes.deps import get_chat_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import CurrentUser, require_roles
 from app.models.chat_limits import ChatLimit
 from app.schemas.chat_limits import ChatLimitCreate, ChatLimitUpdate
-from app.services.mvp import MvpService
+from app.services.chat_service import ChatService
 
 router = APIRouter()
 
@@ -16,7 +16,7 @@ router = APIRouter()
 @router.get("/student/chat-limit", response_model=SuccessResponse)
 async def get_my_chat_limit(
     current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),
-    service: MvpService = Depends(get_mvp_service),
+    service: ChatService = Depends(get_chat_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.get_my_chat_limit(current_user))
 
@@ -26,7 +26,7 @@ async def get_my_chat_limit(
     response_model=SuccessResponse,
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
-async def list_chat_limits(service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+async def list_chat_limits(service: ChatService = Depends(get_chat_service)) -> SuccessResponse:
     return SuccessResponse(data=await service.list_chat_limits())
 
 
@@ -37,7 +37,7 @@ async def list_chat_limits(service: MvpService = Depends(get_mvp_service)) -> Su
 )
 async def create_chat_limit(
     payload: ChatLimitCreate,
-    service: MvpService = Depends(get_mvp_service),
+    service: ChatService = Depends(get_chat_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.create_row(ChatLimit, payload.model_dump()))
 
@@ -50,6 +50,6 @@ async def create_chat_limit(
 async def update_chat_limit(
     id: int,
     payload: ChatLimitUpdate,
-    service: MvpService = Depends(get_mvp_service),
+    service: ChatService = Depends(get_chat_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.update_row(ChatLimit, id, payload.model_dump()))

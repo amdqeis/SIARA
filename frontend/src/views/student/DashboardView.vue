@@ -29,6 +29,12 @@
       </div>
     </header>
 
+    <!-- Error Banner -->
+    <div v-if="errorMsg" class="error-banner" role="alert">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      {{ errorMsg }}
+    </div>
+
     <!-- Subjects Section -->
     <section class="section">
       <div class="section-header">
@@ -160,6 +166,7 @@ const gaugeDashOffset = computed(() => {
 const subjects = ref([])
 const recentHistory = ref([])
 const loading = ref(false)
+const errorMsg = ref('')
 
 onMounted(async () => {
   loading.value = true
@@ -195,6 +202,7 @@ onMounted(async () => {
     }))
   } catch (err) {
     console.error('Failed to load student dashboard:', err)
+    errorMsg.value = err.message || 'Gagal memuat data dashboard. Silakan muat ulang halaman.'
   } finally {
     loading.value = false
   }
@@ -217,6 +225,21 @@ function exportPdf(item) {
 .dashboard {
   padding: 32px 36px;
   max-width: 1100px;
+}
+
+/* Error Banner */
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-md);
+  color: #dc2626;
+  font-size: 13.5px;
+  font-weight: 500;
+  margin-bottom: 8px;
 }
 
 /* ============================

@@ -11,7 +11,11 @@
         </svg>
         <h2>Tugas Mengajar & Perwalian</h2>
       </div>
-      <div class="assignments-grid">
+      <div v-if="assignmentError" class="assignment-error" role="alert">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        {{ assignmentError }}
+      </div>
+      <div v-else class="assignments-grid">
         <TeachingAssignmentCard
           v-for="assignment in assignments"
           :key="assignment.id"
@@ -61,6 +65,7 @@ import { getMyTeachingAssignments } from '@/api/auth'
 const authStore = useAuthStore()
 const assignments = ref([])
 const loading = ref(false)
+const assignmentError = ref('')
 
 onMounted(async () => {
   loading.value = true
@@ -68,6 +73,7 @@ onMounted(async () => {
     assignments.value = await getMyTeachingAssignments()
   } catch (err) {
     console.error('Failed to load teaching assignments:', err)
+    assignmentError.value = err.message || 'Gagal memuat data tugas mengajar.'
   } finally {
     loading.value = false
   }
@@ -100,6 +106,19 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: var(--space-5);
+}
+
+.assignment-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-md);
+  color: #dc2626;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 /* Additional Info */

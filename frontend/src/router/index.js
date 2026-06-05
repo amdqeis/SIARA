@@ -120,6 +120,12 @@ const routes = [
         name: 'admin-monitoring',
         component: () => import('@/views/admin/MonitoringView.vue'),
         meta: { title: 'Monitoring — EduAI Admin' }
+      },
+      {
+        path: 'classes',
+        name: 'admin-classes',
+        component: () => import('@/views/admin/ClassesView.vue'),
+        meta: { title: 'Manajemen Kelas — EduAI Admin' }
       }
     ]
   },

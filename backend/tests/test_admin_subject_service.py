@@ -7,11 +7,17 @@ import pytest
 from app.core.constants import UserRole
 from app.core.exceptions import ConflictError
 from app.core.rbac import CurrentUser
+from app.models.class_migrations import ClassMigration
+from app.models.classes import SchoolClass
 from app.models.students import Student
 from app.models.subjects import ClassSubject, Subject
 from app.models.teachers import Teacher
 from app.models.users import User
-from app.services.mvp import MvpService
+from app.services.class_service import ClassService
+from app.services.migration_export_moderation_service import MigrationService
+from app.services.student_service import StudentService
+from app.services.subject_service import SubjectService
+from app.services.teacher_service import TeacherService
 
 
 class FakeScalarResult:
@@ -83,7 +89,7 @@ async def test_bulk_delete_school_users_hard_deletes_rows_and_skips_current_acto
     teacher_b.user = User(id=99, name="Guru B", email="b@example.com", password_hash="x", role=UserRole.TEACHER, is_active=True)
     session.scalars_handler = lambda query: [teacher_a, teacher_b] if "FROM teachers" in query else []
 
-    service = MvpService(session)  # type: ignore[arg-type]
+    service = StudentService(session)  # type: ignore[arg-type]
 
     result = await service.bulk_delete_school_users(role="teacher", ids=[1, 2], actor=admin_actor())
 
@@ -114,7 +120,7 @@ async def test_delete_teacher_hard_deletes_profile_user_and_relations() -> None:
     teacher.user = User(id=17, name="Guru", email="guru@example.com", password_hash="x", role=UserRole.TEACHER, is_active=True)
     session.get_handler = lambda model, row_id: teacher if model is Teacher and row_id == 7 else None
 
-    service = MvpService(session)  # type: ignore[arg-type]
+    service = TeacherService(session)  # type: ignore[arg-type]
 
     result = await service.delete_teacher(7, actor=admin_actor())
 
@@ -142,7 +148,7 @@ async def test_delete_student_hard_deletes_profile_user_and_relations() -> None:
     student.user = User(id=18, name="Siswa", email="siswa@example.com", password_hash="x", role=UserRole.STUDENT, is_active=True)
     session.get_handler = lambda model, row_id: student if model is Student and row_id == 8 else None
 
-    service = MvpService(session)  # type: ignore[arg-type]
+    service = StudentService(session)  # type: ignore[arg-type]
 
     result = await service.delete_student(8, actor=admin_actor())
 
@@ -175,7 +181,7 @@ async def test_assert_subject_uniqueness_rejects_active_duplicate_code() -> None
         return None
 
     session.scalar_handler = scalar_handler
-    service = MvpService(session)  # type: ignore[arg-type]
+    service = SubjectService(session)  # type: ignore[arg-type]
 
     with pytest.raises(ConflictError, match="Kode mata pelajaran sudah digunakan"):
         await service._assert_subject_uniqueness(name="Matematika", code="MTK")
@@ -202,12 +208,12 @@ async def test_assign_subject_classes_reuses_archived_rows_and_soft_deletes_remo
         return []
 
     session.scalars_handler = scalars_handler
-    service = MvpService(session)  # type: ignore[arg-type]
+    service = ClassService(session)  # type: ignore[arg-type]
 
-    async def fake_require_subject(_subject_id: int):
+    async def fake_require_subject_method(self, _subject_id: int):
         return Subject(id=7, name="Matematika")
 
-    monkeypatch.setattr(service, "_require_subject", fake_require_subject)
+    monkeypatch.setattr(SubjectService, "_require_subject", fake_require_subject_method)
 
     async def fake_scalars(stmt):
         query = str(stmt)
@@ -229,3 +235,161 @@ async def test_assign_subject_classes_reuses_archived_rows_and_soft_deletes_remo
     class_subject_rows = [item for item in session.added if isinstance(item, ClassSubject)]
     assert len(class_subject_rows) == 1
     assert class_subject_rows[0].class_id == 5
+
+
+@pytest.mark.anyio
+async def test_list_admin_classes_includes_homeroom_teacher_and_subject_counts() -> None:
+    session = FakeSession()
+    teacher_user = User(
+        id=11,
+        name="Bu Wali",
+        email="wali@example.com",
+        password_hash="x",
+        role=UserRole.TEACHER,
+        is_active=True,
+    )
+    teacher = Teacher(id=3, user_id=11, nip="NIP-3")
+    teacher.user = teacher_user
+    school_class = SchoolClass(
+        id=7,
+        name="7 Zubair",
+        grade_level=7,
+        homeroom_teacher_id=3,
+        academic_year_id=1,
+    )
+    school_class.homeroom_teacher = teacher
+    school_class.class_subjects = [
+        ClassSubject(id=1, class_id=7, subject_id=2),
+        ClassSubject(id=2, class_id=7, subject_id=5, deleted_at=datetime.now(UTC)),
+        ClassSubject(id=3, class_id=7, subject_id=4),
+    ]
+    session.scalar_handler = lambda query: 1 if "count" in query.lower() else None
+    session.scalars_handler = lambda query: [school_class] if "FROM classes" in query else []
+
+    service = ClassService(session)  # type: ignore[arg-type]
+
+    result = await service.list_admin_classes(page=1, page_size=20)
+
+    assert result["total"] == 1
+    item = result["items"][0]
+    assert item["homeroom_teacher"] == {
+        "id": 3,
+        "user_id": 11,
+        "name": "Bu Wali",
+        "nip": "NIP-3",
+    }
+    assert item["homeroom_teacher_name"] == "Bu Wali"
+    assert item["subject_count"] == 2
+    assert item["assigned_subject_ids"] == [2, 4]
+
+
+@pytest.mark.anyio
+async def test_preview_migration_rejects_same_source_and_target_class() -> None:
+    service = MigrationService(FakeSession())  # type: ignore[arg-type]
+
+    with pytest.raises(ConflictError, match="tidak boleh sama"):
+        await service.preview_migration(
+            from_class_id=1,
+            to_class_id=1,
+            mode="selected",
+            student_ids=[8],
+        )
+
+
+@pytest.mark.anyio
+async def test_preview_migration_returns_students_from_source_class(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = FakeSession()
+    student_user = User(
+        id=18,
+        name="Siswa Migrasi",
+        email="siswa@example.com",
+        password_hash="x",
+        role=UserRole.STUDENT,
+        is_active=True,
+    )
+    student = Student(id=8, user_id=18, nis="NIS-8", class_id=1)
+    student.user = student_user
+    session.scalars_handler = lambda query: [student] if "FROM students" in query else []
+
+    async def fake_require_class(self, class_id: int):
+        return SchoolClass(id=class_id, name=f"Kelas {class_id}", grade_level=7, academic_year_id=1)
+
+    monkeypatch.setattr(ClassService, "_require_class", fake_require_class)
+    service = MigrationService(session)  # type: ignore[arg-type]
+
+    result = await service.preview_migration(
+        from_class_id=1,
+        to_class_id=2,
+        mode="selected",
+        student_ids=[8],
+    )
+
+    assert result == [
+        {
+            "id": 8,
+            "user_id": 18,
+            "nis": "NIS-8",
+            "class_id": 1,
+            "gender": None,
+            "date_of_birth": None,
+            "phone": None,
+            "address": None,
+            "deleted_at": None,
+            "created_at": None,
+            "updated_at": None,
+            "user": {
+                "id": 18,
+                "name": "Siswa Migrasi",
+                "email": "siswa@example.com",
+                "password_hash": "x",
+                "role": UserRole.STUDENT,
+                "is_active": True,
+                "created_at": None,
+                "updated_at": None,
+            },
+            "name": "Siswa Migrasi",
+            "email": "siswa@example.com",
+            "is_active": True,
+        }
+    ]
+
+
+@pytest.mark.anyio
+async def test_confirm_migration_updates_student_class_and_records_history(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = FakeSession()
+    student = Student(id=8, user_id=18, nis="NIS-8", class_id=1)
+    session.get_handler = lambda model, row_id: student if model is Student and row_id == 8 else None
+
+    async def fake_preview_migration(self, from_class_id, to_class_id, mode, student_ids):
+        assert (from_class_id, to_class_id, mode, student_ids) == (1, 2, "selected", [8])
+        return [{"id": 8}]
+
+    monkeypatch.setattr(MigrationService, "preview_migration", fake_preview_migration)
+    service = MigrationService(session)  # type: ignore[arg-type]
+
+    result = await service.confirm_migration(
+        admin_actor(),
+        {
+            "from_class_id": 1,
+            "to_class_id": 2,
+            "academic_year_id": 3,
+            "mode": "selected",
+            "student_ids": [8],
+            "reason": "Naik kelas",
+        },
+    )
+
+    migrations = [item for item in session.added if isinstance(item, ClassMigration)]
+    assert result == {"migrated_count": 1}
+    assert student.class_id == 2
+    assert len(migrations) == 1
+    assert migrations[0].student_id == 8
+    assert migrations[0].from_class_id == 1
+    assert migrations[0].to_class_id == 2
+    assert migrations[0].academic_year_id == 3
+    assert migrations[0].migrated_by_admin_id == admin_actor().id
+    assert migrations[0].reason == "Naik kelas"

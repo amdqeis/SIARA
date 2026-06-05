@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.routes.deps import get_mvp_service
+from app.api.routes.deps import get_subject_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import CurrentUser, require_roles
@@ -13,13 +13,13 @@ from app.schemas.subjects import (
     SubjectCreate,
     SubjectUpdate,
 )
-from app.services.mvp import MvpService
+from app.services.subject_service import SubjectService
 
 router = APIRouter()
 
 
 @router.get("/subjects", response_model=SuccessResponse)
-async def list_subjects(service: MvpService = Depends(get_mvp_service)) -> SuccessResponse:
+async def list_subjects(service: SubjectService = Depends(get_subject_service)) -> SuccessResponse:
     return SuccessResponse(data=await service.list_rows(Subject))
 
 
@@ -34,7 +34,7 @@ async def list_admin_subjects(
     search: str | None = Query(default=None),
     sort_by: str | None = Query(default=None),
     sort_direction: str = Query(default="asc"),
-    service: MvpService = Depends(get_mvp_service),
+    service: SubjectService = Depends(get_subject_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.list_admin_subjects(
@@ -55,7 +55,7 @@ async def list_admin_subjects(
 async def create_subject(
     payload: SubjectCreate,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: SubjectService = Depends(get_subject_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.create_subject(payload.model_dump(), actor=current_user))
 
@@ -67,7 +67,7 @@ async def create_subject(
 )
 async def get_admin_subject(
     id: int,
-    service: MvpService = Depends(get_mvp_service),
+    service: SubjectService = Depends(get_subject_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.get_admin_subject_detail(id))
 
@@ -81,7 +81,7 @@ async def update_subject(
     id: int,
     payload: SubjectUpdate,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: SubjectService = Depends(get_subject_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.update_subject(id, payload.model_dump(exclude_unset=True), actor=current_user)
@@ -96,7 +96,7 @@ async def update_subject(
 async def delete_subject(
     id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: SubjectService = Depends(get_subject_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.delete_subject(id, actor=current_user))
 
@@ -109,7 +109,7 @@ async def delete_subject(
 async def assign_subject_to_class(
     payload: ClassSubjectCreate,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: SubjectService = Depends(get_subject_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.create_class_subject(payload.model_dump(), actor=current_user)
@@ -125,7 +125,7 @@ async def assign_subject_classes(
     id: int,
     payload: SubjectClassAssignRequest,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: SubjectService = Depends(get_subject_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.assign_subject_classes(

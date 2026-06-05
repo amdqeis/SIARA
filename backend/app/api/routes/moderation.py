@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.routes.deps import get_mvp_service
+from app.api.routes.deps import get_moderation_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import CurrentUser, get_optional_current_user, require_roles
 from app.schemas.moderation import ModerationCheckRequest
-from app.services.mvp import MvpService
+from app.services.migration_export_moderation_service import ModerationService
 
 router = APIRouter()
 
@@ -16,7 +16,7 @@ router = APIRouter()
 async def check_moderation(
     payload: ModerationCheckRequest,
     current_user: CurrentUser | None = Depends(get_optional_current_user),
-    service: MvpService = Depends(get_mvp_service),
+    service: ModerationService = Depends(get_moderation_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.check_moderation(payload.question, current_user))
 
@@ -29,7 +29,7 @@ async def check_moderation(
 async def list_moderation_violations(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    service: MvpService = Depends(get_mvp_service),
+    service: ModerationService = Depends(get_moderation_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.list_moderation_violations(page=page, page_size=page_size)

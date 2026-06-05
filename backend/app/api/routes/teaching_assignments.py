@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.api.routes.deps import get_mvp_service
+from app.api.routes.deps import get_teaching_assignment_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import CurrentUser, require_roles
@@ -14,7 +14,7 @@ from app.schemas.teaching_assignments import (
     TeachingAssignmentCreate,
     TeachingAssignmentUpdate,
 )
-from app.services.mvp import MvpService, row_to_dict
+from app.services.teaching_assignment_service import TeachingAssignmentService, row_to_dict
 
 router = APIRouter()
 
@@ -25,7 +25,7 @@ router = APIRouter()
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
 async def list_teaching_assignments(
-    service: MvpService = Depends(get_mvp_service),
+    service: TeachingAssignmentService = Depends(get_teaching_assignment_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.list_rows(TeachingAssignment))
 
@@ -38,7 +38,7 @@ async def list_teaching_assignments(
 async def create_teaching_assignment(
     payload: TeachingAssignmentCreate,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: TeachingAssignmentService = Depends(get_teaching_assignment_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.create_teaching_assignment(payload.model_dump(), actor=current_user)
@@ -54,7 +54,7 @@ async def update_teaching_assignment(
     id: int,
     payload: TeachingAssignmentUpdate,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: TeachingAssignmentService = Depends(get_teaching_assignment_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.update_teaching_assignment(id, payload.model_dump(), actor=current_user)
@@ -69,7 +69,7 @@ async def update_teaching_assignment(
 async def delete_teaching_assignment(
     id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: MvpService = Depends(get_mvp_service),
+    service: TeachingAssignmentService = Depends(get_teaching_assignment_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.delete_teaching_assignment(id, actor=current_user))
 
@@ -77,7 +77,7 @@ async def delete_teaching_assignment(
 @router.get("/teacher/teaching-assignments", response_model=SuccessResponse)
 async def list_my_teaching_assignments(
     current_user: CurrentUser = Depends(require_roles(UserRole.TEACHER)),
-    service: MvpService = Depends(get_mvp_service),
+    service: TeachingAssignmentService = Depends(get_teaching_assignment_service),
 ) -> SuccessResponse:
     teacher = await service._teacher_for_user(current_user.id)
     stmt = (

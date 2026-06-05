@@ -293,18 +293,19 @@ export async function previewMigration(data) {
 
 export async function confirmMigration(data) {
   const res = await apiClient.post('/admin/class-migrations', data)
+  invalidateUserCaches()
   return res.data
 }
 
-export async function listMigrations() {
-  const res = await apiClient.get('/admin/class-migrations')
+export async function listMigrations(params = {}) {
+  const res = await apiClient.get('/admin/class-migrations', { params })
   return res.data
 }
 
 // ─── Chat Limits (Admin) ───
 
-export async function listChatLimits() {
-  const res = await apiClient.get('/admin/chat-limits')
+export async function listChatLimits(params = {}) {
+  const res = await apiClient.get('/admin/chat-limits', { params })
   return res.data
 }
 

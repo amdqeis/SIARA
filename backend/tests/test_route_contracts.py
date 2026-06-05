@@ -8,7 +8,14 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.api.routes import modules as modules_route
-from app.api.routes.deps import get_mvp_service
+from app.api.routes.deps import (
+    get_chat_service,
+    get_class_service,
+    get_import_service,
+    get_module_service,
+    get_student_service,
+    get_subject_service,
+)
 from app.common.school_user_import import (
     ADMIN_HEADERS,
     ADMIN_SHEET_NAME,
@@ -84,6 +91,17 @@ class StubService:
         }
         return {"deleted": True, "id": module_id}
 
+    async def delete_admin_module(self, module_id, current_user):
+        self.calls["delete_admin_module"] = {
+            "current_user": current_user,
+            "module_id": module_id,
+        }
+        return {"deleted": True, "id": module_id}
+
+    async def process_module(self, module_id, force_reindex=False):
+        self.calls["process_module"] = {"module_id": module_id, "force_reindex": force_reindex}
+        return {"processed_chunks": 3, "module_id": str(module_id)}
+
     async def get_admin_module(self, module_id):
         self.calls["get_admin_module"] = {"module_id": module_id}
         return {
@@ -133,10 +151,6 @@ class StubService:
             "dry_run": dry_run,
         }
 
-    async def process_module(self, module_id, force_reindex=False):
-        self.calls["process_module"] = {"module_id": module_id, "force_reindex": force_reindex}
-        return {"processed_chunks": 3, "module_id": str(module_id)}
-
     async def create_chat_message(self, current_user, session_id, message, *, request_path=None):
         self.calls["create_chat_message"] = {
             "current_user": current_user,
@@ -167,6 +181,31 @@ class StubService:
                     "name": "Matematika",
                     "code": "MTK",
                     "assigned_class_count": 3,
+                }
+            ],
+            "total": 1,
+            "page": kwargs["page"],
+            "page_size": kwargs["page_size"],
+        }
+
+    async def list_admin_classes(self, **kwargs):
+        self.calls["list_admin_classes"] = kwargs
+        return {
+            "items": [
+                {
+                    "id": 1,
+                    "name": "7 Zubair",
+                    "grade_level": 7,
+                    "homeroom_teacher_id": 3,
+                    "homeroom_teacher": {
+                        "id": 3,
+                        "user_id": 13,
+                        "name": "Bu Wali",
+                        "nip": "NIP-3",
+                    },
+                    "homeroom_teacher_name": "Bu Wali",
+                    "subject_count": 2,
+                    "assigned_subject_ids": [2, 4],
                 }
             ],
             "total": 1,
@@ -230,7 +269,7 @@ def override_user(role: UserRole) -> CurrentUser:
 async def test_teacher_module_upload_accepts_multipart_payload() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_module_service] = lambda: stub
 
     payload = {
         "payload": (
@@ -267,7 +306,7 @@ async def test_teacher_module_upload_accepts_multipart_payload() -> None:
 async def test_teacher_module_upload_accepts_docx_payload() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_module_service] = lambda: stub
 
     payload = {
         "payload": (
@@ -304,7 +343,7 @@ async def test_teacher_module_upload_accepts_docx_payload() -> None:
 async def test_teacher_module_upload_accepts_pptx_payload() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_module_service] = lambda: stub
 
     payload = {
         "payload": (
@@ -348,9 +387,9 @@ async def test_teacher_module_update_accepts_docx_and_reprocesses() -> None:
 
     stub = FakeMvpService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
-    original_mvp_service = modules_route.MvpService
-    modules_route.MvpService = FakeMvpService
+    app.dependency_overrides[get_module_service] = lambda: stub
+    original_mvp_service = modules_route.ModuleService
+    modules_route.ModuleService = FakeMvpService
 
     payload = {
         "payload": (
@@ -373,7 +412,7 @@ async def test_teacher_module_update_accepts_docx_and_reprocesses() -> None:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.put("/api/teacher/modules/7", files=payload)
     finally:
-        modules_route.MvpService = original_mvp_service
+        modules_route.ModuleService = original_mvp_service
         app.dependency_overrides.clear()
 
     assert response.status_code == 200
@@ -388,7 +427,7 @@ async def test_teacher_module_update_accepts_docx_and_reprocesses() -> None:
 async def test_teacher_module_delete_returns_standard_success() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_module_service] = lambda: stub
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.delete("/api/teacher/modules/7")
@@ -405,7 +444,7 @@ async def test_teacher_module_delete_returns_standard_success() -> None:
 async def test_admin_module_detail_returns_metadata() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_module_service] = lambda: stub
     module_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -421,10 +460,27 @@ async def test_admin_module_detail_returns_metadata() -> None:
 
 
 @pytest.mark.anyio
+async def test_admin_module_delete_returns_standard_success() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_module_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.delete("/api/admin/modules/7")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["delete_admin_module"]["module_id"] == 7
+    assert stub.calls["delete_admin_module"]["current_user"].role == UserRole.ADMIN
+    assert response.json()["data"] == {"deleted": True, "id": 7}
+
+
+@pytest.mark.anyio
 async def test_student_import_accepts_csv_upload() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_import_service] = lambda: stub
 
     csv_content = b"name,email,password,nis,class_id,gender,date_of_birth,phone,address\n"
     csv_content += b"Arrafi,student@example.com,secret,123,1,L,2010-01-01,08123,Jl. Test\n"
@@ -447,7 +503,7 @@ async def test_student_import_accepts_csv_upload() -> None:
 async def test_student_import_accepts_xlsx_upload() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_import_service] = lambda: stub
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -477,7 +533,7 @@ async def test_student_import_accepts_xlsx_upload() -> None:
 async def test_school_user_import_accepts_xlsx_upload() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_import_service] = lambda: stub
 
     workbook_bytes = build_named_xlsx_bytes(
         {
@@ -512,7 +568,7 @@ async def test_school_user_import_accepts_xlsx_upload() -> None:
 async def test_school_user_import_rejects_non_xlsx_upload() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_import_service] = lambda: stub
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -571,10 +627,33 @@ async def test_school_user_template_download_returns_404_when_missing() -> None:
 
 
 @pytest.mark.anyio
+async def test_admin_classes_list_route_returns_enriched_display_fields() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_class_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get(
+            "/api/admin/classes",
+            params={"page": 2, "page_size": 10},
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["list_admin_classes"] == {"page": 2, "page_size": 10}
+    item = response.json()["data"]["items"][0]
+    assert item["homeroom_teacher_name"] == "Bu Wali"
+    assert item["homeroom_teacher"]["nip"] == "NIP-3"
+    assert item["subject_count"] == 2
+    assert item["assigned_subject_ids"] == [2, 4]
+
+
+@pytest.mark.anyio
 async def test_module_processing_route_only_needs_force_reindex_body() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_module_service] = lambda: stub
     module_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -594,7 +673,7 @@ async def test_module_processing_route_only_needs_force_reindex_body() -> None:
 async def test_bulk_delete_users_route_passes_role_and_ids_to_service() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_student_service] = lambda: stub
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -614,7 +693,7 @@ async def test_bulk_delete_users_route_passes_role_and_ids_to_service() -> None:
 async def test_admin_subjects_list_route_accepts_pagination_and_sort_query() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_subject_service] = lambda: stub
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(
@@ -645,7 +724,7 @@ async def test_admin_subjects_list_route_accepts_pagination_and_sort_query() -> 
 async def test_admin_subject_detail_route_returns_assignment_state() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_subject_service] = lambda: stub
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get("/api/admin/subjects/7")
@@ -661,7 +740,7 @@ async def test_admin_subject_detail_route_returns_assignment_state() -> None:
 async def test_admin_subject_create_route_passes_code_to_service() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_subject_service] = lambda: stub
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -679,7 +758,7 @@ async def test_admin_subject_create_route_passes_code_to_service() -> None:
 async def test_admin_subject_update_route_forwards_partial_payload() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_subject_service] = lambda: stub
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.put(
@@ -698,7 +777,7 @@ async def test_admin_subject_update_route_forwards_partial_payload() -> None:
 async def test_admin_subject_delete_route_uses_service_delete() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_subject_service] = lambda: stub
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.delete("/api/admin/subjects/7")
@@ -714,7 +793,7 @@ async def test_admin_subject_delete_route_uses_service_delete() -> None:
 async def test_admin_subject_assign_classes_route_forwards_full_class_set() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_subject_service] = lambda: stub
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -1001,7 +1080,7 @@ def build_sheet_xml(rows: list[list[str]], strings: list[str], string_index: dic
 async def test_student_chat_message_accepts_message_only() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_chat_service] = lambda: stub
     session_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -1020,7 +1099,7 @@ async def test_student_chat_message_accepts_message_only() -> None:
 async def test_student_chat_message_rejects_pdf_only() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_chat_service] = lambda: stub
     session_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -1039,7 +1118,7 @@ async def test_student_chat_message_rejects_pdf_only() -> None:
 async def test_student_chat_message_rejects_message_and_pdf() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_chat_service] = lambda: stub
     session_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -1061,7 +1140,7 @@ async def test_student_chat_message_rejects_message_and_pdf() -> None:
 async def test_student_chat_message_rejects_empty_payload() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_chat_service] = lambda: stub
     session_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -1077,7 +1156,7 @@ async def test_student_chat_message_rejects_empty_payload() -> None:
 async def test_student_chat_message_rejects_non_pdf_attachment() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
-    app.dependency_overrides[get_mvp_service] = lambda: stub
+    app.dependency_overrides[get_chat_service] = lambda: stub
     session_id = 10
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:

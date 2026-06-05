@@ -1,100 +1,60 @@
 <template>
   <div class="admin-page">
-    <!-- Stats Row -->
     <div class="monitor-stats">
-      <div class="monitor-stat" id="stat-total-chats">
-        <div class="monitor-stat-label">TOTAL CHAT (24J)</div>
-        <div class="monitor-stat-value">1,284</div>
+      <div class="monitor-stat">
+        <span>Total Chat</span>
+        <strong>{{ stats.totalChats }}</strong>
       </div>
-      <div class="monitor-stat" id="stat-active-users">
-        <div class="monitor-stat-label">PENGGUNA AKTIF</div>
-        <div class="monitor-stat-value">452</div>
+      <div class="monitor-stat">
+        <span>Chat Hari Ini</span>
+        <strong>{{ stats.todayChats }}</strong>
       </div>
-      <div class="monitor-stat" id="stat-limit-warnings">
-        <div class="monitor-stat-label">PERINGATAN BATAS</div>
-        <div class="monitor-stat-value">18</div>
+      <div class="monitor-stat">
+        <span>Limit Warning</span>
+        <strong>{{ stats.limitWarnings }}</strong>
       </div>
-      <div class="monitor-stat" id="stat-audit-events">
-        <div class="monitor-stat-label">EVENT AUDIT</div>
-        <div class="monitor-stat-value">3,120</div>
+      <div class="monitor-stat">
+        <span>Audit Events</span>
+        <strong>{{ stats.auditEvents }}</strong>
       </div>
     </div>
 
-    <!-- Main Card -->
+    <div v-if="notice.message" class="notice" :class="`notice--${notice.type}`">{{ notice.message }}</div>
+
     <div class="monitor-card">
-      <!-- Tabs -->
       <div class="monitor-tabs">
         <button
           v-for="tab in tabs"
           :key="tab.key"
           class="monitor-tab-btn"
           :class="{ 'monitor-tab-btn--active': activeTab === tab.key }"
-          @click="activeTab = tab.key"
-          :id="`tab-monitor-${tab.key}`"
-        >{{ tab.label }}</button>
-      </div>
-
-      <!-- Filters -->
-      <div class="monitor-filters">
-        <input
-          v-if="activeTab === 'histori'"
-          type="text"
-          class="filter-input"
-          placeholder="Nama Siswa..."
-          v-model="filterName"
-          id="filter-nama-siswa"
-        />
-        <input
-          v-if="activeTab === 'audit'"
-          type="text"
-          class="filter-input"
-          placeholder="Cari aktivitas..."
-          v-model="filterName"
-          id="filter-audit-search"
-        />
-        <input
-          v-if="activeTab === 'limit'"
-          type="text"
-          class="filter-input"
-          placeholder="Nama Pengguna..."
-          v-model="filterName"
-          id="filter-limit-user"
-        />
-
-        <select class="filter-select" v-model="filterKelas" id="filter-kelas">
-          <option value="">Semua Kelas</option>
-          <option v-for="k in kelasList" :key="k" :value="k">{{ k }}</option>
-        </select>
-
-        <select class="filter-select" v-model="filterMapel" id="filter-mapel">
-          <option value="">Mata Pelajaran</option>
-          <option v-for="m in mapelList" :key="m" :value="m">{{ m }}</option>
-        </select>
-
-        <select class="filter-select" v-model="filterGuru" id="filter-guru">
-          <option value="">Semua Guru</option>
-          <option v-for="g in guruList" :key="g" :value="g">{{ g }}</option>
-        </select>
-
-        <input
-          type="date"
-          class="filter-input filter-date"
-          v-model="filterDate"
-          id="filter-tanggal"
-        />
-
-        <button class="btn-export" id="btn-export-pdf">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <line x1="12" y1="18" x2="12" y2="12"/>
-            <line x1="9" y1="15" x2="15" y2="15"/>
-          </svg>
-          Ekspor PDF
+          @click="switchTab(tab.key)"
+        >
+          {{ tab.label }}
         </button>
       </div>
 
-      <!-- Histori Chat Table -->
+      <div class="monitor-filters">
+        <input v-model.trim="filters.search" class="filter-input" type="search" :placeholder="searchPlaceholder" @keyup.enter="applyFilters" />
+        <select v-if="activeTab === 'histori'" v-model="filters.class_id" class="filter-select" @change="applyFilters">
+          <option value="">Semua Kelas</option>
+          <option v-for="item in classes" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
+        <select v-if="activeTab === 'histori'" v-model="filters.subject_id" class="filter-select" @change="applyFilters">
+          <option value="">Semua Mapel</option>
+          <option v-for="item in subjects" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
+        <select v-if="activeTab === 'histori'" v-model="filters.teacher_id" class="filter-select" @change="applyFilters">
+          <option value="">Semua Guru</option>
+          <option v-for="item in teachers" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
+        <input v-model="filters.date" class="filter-input filter-date" type="date" @change="applyFilters" />
+        <button class="btn-secondary" :disabled="loading" @click="applyFilters">Terapkan</button>
+        <button v-if="activeTab === 'histori'" class="btn-primary" :disabled="exporting" @click="exportPdf">
+          {{ exporting ? 'Mengekspor...' : 'Ekspor PDF' }}
+        </button>
+      </div>
+
       <div v-if="activeTab === 'histori'" class="table-wrapper">
         <table class="monitor-table">
           <thead>
@@ -102,120 +62,102 @@
               <th>Siswa</th>
               <th>Kelas</th>
               <th>Mata Pelajaran</th>
+              <th>Pertanyaan</th>
               <th>Terakhir Aktif</th>
               <th>Aksi</th>
             </tr>
           </thead>
           <tbody>
-            <tr
-              v-for="chat in filteredHistori"
-              :key="chat.id"
-              :id="`chat-row-${chat.id}`"
-            >
+            <tr v-if="loading">
+              <td colspan="6" class="table-state">Memuat histori chat...</td>
+            </tr>
+            <tr v-else-if="chatRows.length === 0">
+              <td colspan="6" class="table-state">Tidak ada histori chat untuk filter ini.</td>
+            </tr>
+            <tr v-for="chat in chatRows" :key="chat.id">
               <td>
                 <div class="student-cell">
-                  <div class="student-avatar" :style="{ background: chat.avatarColor }">
-                    {{ getInitials(chat.student) }}
+                  <div class="student-avatar" :style="{ background: chat.student_color || '#1a6b45' }">
+                    {{ chat.student_initials || initials(chat.student_name) }}
                   </div>
-                  <span class="student-name">{{ chat.student }}</span>
+                  <span>{{ chat.student_name }}</span>
                 </div>
               </td>
-              <td class="td-text">{{ chat.kelas }}</td>
-              <td class="td-text">{{ chat.mapel }}</td>
-              <td class="td-muted">{{ chat.lastActive }}</td>
-              <td>
-                <button
-                  class="btn-view-conv"
-                  :id="`btn-view-chat-${chat.id}`"
-                  @click="openConversation(chat)"
-                >
-                  Lihat Percakapan
-                </button>
-              </td>
+              <td>{{ chat.class_name }}</td>
+              <td>{{ chat.subject_name }}</td>
+              <td>{{ chat.question_count || 0 }}</td>
+              <td>{{ chat.date || formatDateTime(chat.updated_at || chat.created_at) }}</td>
+              <td><button class="link-btn" @click="selectedChat = chat">Lihat Percakapan</button></td>
             </tr>
           </tbody>
         </table>
-        <div v-if="filteredHistori.length === 0" class="empty-state">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-          </svg>
-          <p>Tidak ada percakapan yang ditemukan.</p>
-        </div>
       </div>
 
-      <!-- Audit Log Table -->
       <div v-if="activeTab === 'audit'" class="table-wrapper">
         <table class="monitor-table">
           <thead>
             <tr>
               <th>Pengguna</th>
+              <th>Role</th>
               <th>Aktivitas</th>
-              <th>Alamat IP</th>
+              <th>Target</th>
               <th>Waktu</th>
-              <th>Tipe</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="log in auditLogs" :key="log.id" :id="`audit-row-${log.id}`">
-              <td>
-                <div class="student-cell">
-                  <div class="student-avatar" :style="{ background: log.avatarColor }">
-                    {{ getInitials(log.user) }}
-                  </div>
-                  <div>
-                    <div class="student-name">{{ log.user }}</div>
-                    <div class="td-muted" style="font-size:11px">{{ log.role }}</div>
-                  </div>
-                </div>
-              </td>
-              <td class="td-text">{{ log.activity }}</td>
-              <td class="td-mono">{{ log.ip }}</td>
-              <td class="td-muted">{{ log.time }}</td>
-              <td>
-                <span class="audit-type-badge" :class="`audit-type--${log.type}`">{{ log.type }}</span>
-              </td>
+            <tr v-if="loading">
+              <td colspan="5" class="table-state">Memuat audit log...</td>
+            </tr>
+            <tr v-else-if="auditRows.length === 0">
+              <td colspan="5" class="table-state">Tidak ada audit log untuk filter ini.</td>
+            </tr>
+            <tr v-for="log in auditRows" :key="log.id">
+              <td>{{ log.user_name || 'System' }}</td>
+              <td><span class="status-badge">{{ log.user_role || '-' }}</span></td>
+              <td>{{ log.description || log.action }}</td>
+              <td>{{ log.target_type || '-' }}<span v-if="log.target_id"> #{{ log.target_id }}</span></td>
+              <td>{{ formatDateTime(log.created_at) }}</td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <!-- Limit Chat Table -->
       <div v-if="activeTab === 'limit'" class="table-wrapper">
         <table class="monitor-table">
           <thead>
             <tr>
-              <th>Pengguna</th>
+              <th>Siswa</th>
               <th>Kelas</th>
-              <th>Pesan Terkirim</th>
-              <th>Batas Harian</th>
+              <th>Tanggal</th>
+              <th>Terpakai</th>
+              <th>Sisa</th>
               <th>Persentase</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="lim in limitData" :key="lim.id" :id="`limit-row-${lim.id}`">
+            <tr v-if="loading">
+              <td colspan="6" class="table-state">Memuat limit chat...</td>
+            </tr>
+            <tr v-else-if="limitRows.length === 0">
+              <td colspan="6" class="table-state">Tidak ada data limit chat.</td>
+            </tr>
+            <tr v-for="item in limitRows" :key="item.id">
               <td>
-                <div class="student-cell">
-                  <div class="student-avatar" :style="{ background: lim.avatarColor }">
-                    {{ getInitials(lim.user) }}
-                  </div>
-                  <span class="student-name">{{ lim.user }}</span>
+                <div class="primary-cell">
+                  <strong>{{ item.student_name || `Siswa #${item.student_id}` }}</strong>
+                  <span>{{ item.student_nis || item.student_email || '-' }}</span>
                 </div>
               </td>
-              <td class="td-text">{{ lim.kelas }}</td>
-              <td class="td-text">{{ lim.sent }}</td>
-              <td class="td-text">{{ lim.limit }}</td>
+              <td>{{ item.class_name || '-' }}</td>
+              <td>{{ item.date }}</td>
+              <td>{{ item.used_count }} / {{ item.limit_count }}</td>
+              <td>{{ item.remaining }}</td>
               <td>
                 <div class="progress-wrapper">
-                  <div class="progress-bar-bg">
-                    <div
-                      class="progress-bar-fill"
-                      :class="{ 'progress-bar-fill--warn': lim.pct >= 80, 'progress-bar-fill--danger': lim.pct >= 100 }"
-                      :style="{ width: Math.min(lim.pct, 100) + '%' }"
-                    ></div>
+                  <div class="progress-bg">
+                    <div class="progress-fill" :class="{ 'progress-fill--warn': item.usage_percent >= 80 }" :style="{ width: Math.min(item.usage_percent, 100) + '%' }"></div>
                   </div>
-                  <span class="progress-pct" :class="{ 'pct--warn': lim.pct >= 80, 'pct--danger': lim.pct >= 100 }">
-                    {{ lim.pct }}%
-                  </span>
+                  <span>{{ item.usage_percent }}%</span>
                 </div>
               </td>
             </tr>
@@ -223,67 +165,35 @@
         </table>
       </div>
 
-      <!-- Pagination -->
       <div class="monitor-footer">
-        <span class="page-info">Halaman {{ currentPage }} dari {{ totalPages }}</span>
-        <div class="pagination-btns">
-          <button
-            class="pagination-btn"
-            id="btn-monitor-prev"
-            :disabled="currentPage === 1"
-            @click="currentPage--"
-          >Sebelumnya</button>
-          <button
-            v-for="p in visiblePages"
-            :key="p"
-            class="page-num-btn"
-            :class="{ 'page-num-btn--active': currentPage === p }"
-            @click="currentPage = p"
-            :id="`btn-monitor-page-${p}`"
-          >{{ p }}</button>
-          <button
-            class="pagination-btn"
-            id="btn-monitor-next"
-            :disabled="currentPage === totalPages"
-            @click="currentPage++"
-          >Berikutnya</button>
+        <span>Halaman {{ currentPage }} dari {{ totalPages }} · {{ currentTotal }} data</span>
+        <div class="pagination-actions">
+          <button class="pagination-btn" :disabled="currentPage === 1 || loading" @click="goToPage(currentPage - 1)">Sebelumnya</button>
+          <button class="pagination-btn" :disabled="currentPage >= totalPages || loading" @click="goToPage(currentPage + 1)">Berikutnya</button>
         </div>
       </div>
     </div>
 
-    <!-- Conversation Modal -->
     <div v-if="selectedChat" class="modal-backdrop" @click.self="selectedChat = null">
-      <div class="conv-modal" id="modal-conversation">
+      <div class="conv-modal">
         <div class="conv-modal-header">
-          <div class="conv-modal-title-row">
-            <div class="student-avatar" :style="{ background: selectedChat.avatarColor }">
-              {{ getInitials(selectedChat.student) }}
-            </div>
-            <div>
-              <div class="conv-modal-name">{{ selectedChat.student }}</div>
-              <div class="conv-modal-meta">{{ selectedChat.kelas }} · {{ selectedChat.mapel }}</div>
-            </div>
+          <div>
+            <strong>{{ selectedChat.student_name }}</strong>
+            <span>{{ selectedChat.class_name }} · {{ selectedChat.subject_name }}</span>
           </div>
-          <button class="modal-close" @click="selectedChat = null" id="btn-close-conv">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
+          <button class="modal-close" @click="selectedChat = null">Tutup</button>
         </div>
         <div class="conv-messages">
-          <div v-for="msg in sampleMessages" :key="msg.id" class="conv-msg" :class="`conv-msg--${msg.role}`">
-            <div class="conv-msg-bubble">{{ msg.text }}</div>
-            <div class="conv-msg-time">{{ msg.time }}</div>
+          <div
+            v-for="message in selectedChat.messages || []"
+            :key="message.id"
+            class="conv-msg"
+            :class="message.sender === 'student' ? 'conv-msg--user' : 'conv-msg--ai'"
+          >
+            <div class="conv-msg-bubble">{{ message.text || message.message }}</div>
+            <div class="conv-msg-time">{{ message.time || formatDateTime(message.created_at) }}</div>
           </div>
-        </div>
-        <div class="conv-modal-footer">
-          <button class="btn-export-conv" id="btn-export-conv">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-            </svg>
-            Export Percakapan
-          </button>
+          <div v-if="!selectedChat.messages?.length" class="table-state">Percakapan belum tersedia.</div>
         </div>
       </div>
     </div>
@@ -291,569 +201,245 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
-
-const activeTab = ref('histori')
-const currentPage = ref(1)
-const filterName = ref('')
-const filterKelas = ref('')
-const filterMapel = ref('')
-const filterGuru = ref('')
-const filterDate = ref('')
-const selectedChat = ref(null)
+import { computed, onMounted, reactive, ref } from 'vue'
+import { listAdminChatHistory } from '@/api/chatHistory'
+import { getDashboard } from '@/api/dashboard'
+import { downloadAdminExport, exportChatHistoryPdf } from '@/api/exports'
+import { listAuditLogs, listChatLimits, listClasses, listSubjects, listTeachers } from '@/api/admin'
 
 const tabs = [
   { key: 'histori', label: 'Histori Chat' },
   { key: 'audit', label: 'Audit Log' },
-  { key: 'limit', label: 'Limit Chat' },
+  { key: 'limit', label: 'Limit Chat' }
 ]
 
-const kelasList = ['X-IPA-1', 'X-IPA-2', 'XI-IPS-1', 'XI-IPS-2', 'XII-MIPA-1']
-const mapelList = ['Fisika', 'Sosiologi', 'Kimia', 'Matematika', 'Biologi', 'Bahasa Inggris']
-const guruList = ['Drs. Bambang Sudjatmiko', 'Siti Aminah, M.Pd.', 'Dr. Lilis Suryani']
+const activeTab = ref('histori')
+const loading = ref(false)
+const exporting = ref(false)
+const selectedChat = ref(null)
+const currentPage = ref(1)
+const pageSize = 20
+const chatRows = ref([])
+const auditRows = ref([])
+const limitRows = ref([])
+const totals = reactive({ histori: 0, audit: 0, limit: 0 })
+const classes = ref([])
+const subjects = ref([])
+const teachers = ref([])
+const notice = reactive({ type: 'success', message: '' })
+const stats = reactive({ totalChats: 0, todayChats: 0, limitWarnings: 0, auditEvents: 0 })
+const filters = reactive({ search: '', class_id: '', subject_id: '', teacher_id: '', date: '' })
 
-const historiData = [
-  { id: 'c1', student: 'Budi Kusuma', kelas: 'X-IPA-1', mapel: 'Fisika', lastActive: 'Today, 14:20', guru: 'Drs. Bambang Sudjatmiko', avatarColor: '#1a6b45' },
-  { id: 'c2', student: 'Siti Pertiwi', kelas: 'XI-IPS-2', mapel: 'Sosiologi', lastActive: 'Today, 13:45', guru: 'Siti Aminah, M.Pd.', avatarColor: '#5b21b6' },
-  { id: 'c3', student: 'Rina Marlina', kelas: 'X-IPA-2', mapel: 'Kimia', lastActive: 'Today, 12:10', guru: 'Dr. Lilis Suryani', avatarColor: '#0f766e' },
-  { id: 'c4', student: 'Deni Firmansyah', kelas: 'XII-MIPA-1', mapel: 'Matematika', lastActive: 'Today, 11:55', guru: 'Drs. Bambang Sudjatmiko', avatarColor: '#92400e' },
-  { id: 'c5', student: 'Ani Rahayu', kelas: 'XI-IPS-1', mapel: 'Sosiologi', lastActive: 'Today, 10:30', guru: 'Siti Aminah, M.Pd.', avatarColor: '#1e40af' },
-  { id: 'c6', student: 'Fajar Nugroho', kelas: 'X-IPA-1', mapel: 'Fisika', lastActive: 'Yesterday, 16:00', guru: 'Drs. Bambang Sudjatmiko', avatarColor: '#be185d' },
-]
-
-const filteredHistori = computed(() => {
-  return historiData.filter(h => {
-    const matchName = !filterName.value || h.student.toLowerCase().includes(filterName.value.toLowerCase())
-    const matchKelas = !filterKelas.value || h.kelas === filterKelas.value
-    const matchMapel = !filterMapel.value || h.mapel === filterMapel.value
-    const matchGuru = !filterGuru.value || h.guru === filterGuru.value
-    return matchName && matchKelas && matchMapel && matchGuru
-  })
+const currentTotal = computed(() => totals[activeTab.value] || 0)
+const totalPages = computed(() => Math.max(1, Math.ceil(currentTotal.value / pageSize)))
+const searchPlaceholder = computed(() => {
+  if (activeTab.value === 'audit') return 'Cari aktivitas audit'
+  if (activeTab.value === 'limit') return 'Cari nama siswa'
+  return 'Cari nama siswa atau percakapan'
 })
 
-const auditLogs = [
-  { id: 'a1', user: 'Alex Rivera', role: 'Administrator', activity: 'Login berhasil', ip: '192.168.1.10', time: 'Today, 08:00', type: 'login', avatarColor: '#1a6b45' },
-  { id: 'a2', user: 'Drs. Bambang S.', role: 'Guru', activity: 'Upload modul: Fisika Kelas X', ip: '192.168.1.21', time: 'Today, 09:15', type: 'upload', avatarColor: '#1e40af' },
-  { id: 'a3', user: 'Budi Kusuma', role: 'Siswa', activity: 'Mulai sesi chat AI', ip: '10.0.0.45', time: 'Today, 10:00', type: 'chat', avatarColor: '#0f766e' },
-  { id: 'a4', user: 'Alex Rivera', role: 'Administrator', activity: 'Hapus user: temp_user_99', ip: '192.168.1.10', time: 'Today, 11:30', type: 'delete', avatarColor: '#1a6b45' },
-  { id: 'a5', user: 'Siti Aminah', role: 'Guru', activity: 'Upload modul: Sosiologi XI', ip: '192.168.1.30', time: 'Today, 13:00', type: 'upload', avatarColor: '#5b21b6' },
-  { id: 'a6', user: 'Siti Pertiwi', role: 'Siswa', activity: 'Mulai sesi chat AI', ip: '10.0.0.62', time: 'Today, 13:45', type: 'chat', avatarColor: '#92400e' },
-]
-
-const limitData = [
-  { id: 'l1', user: 'Fajar Nugroho', kelas: 'X-IPA-1', sent: 95, limit: 100, pct: 95, avatarColor: '#be185d' },
-  { id: 'l2', user: 'Deni Firmansyah', kelas: 'XII-MIPA-1', sent: 100, limit: 100, pct: 100, avatarColor: '#92400e' },
-  { id: 'l3', user: 'Budi Kusuma', kelas: 'X-IPA-1', sent: 72, limit: 100, pct: 72, avatarColor: '#1a6b45' },
-  { id: 'l4', user: 'Ani Rahayu', kelas: 'XI-IPS-1', sent: 85, limit: 100, pct: 85, avatarColor: '#1e40af' },
-  { id: 'l5', user: 'Rina Marlina', kelas: 'X-IPA-2', sent: 45, limit: 100, pct: 45, avatarColor: '#0f766e' },
-]
-
-const sampleMessages = [
-  { id: 1, role: 'user', text: 'Pak, bisa jelaskan hukum Newton ke-2?', time: '14:15' },
-  { id: 2, role: 'ai', text: 'Tentu! Hukum Newton ke-2 menyatakan bahwa percepatan suatu benda berbanding lurus dengan gaya yang bekerja padanya dan berbanding terbalik dengan massanya. Rumusnya: F = m × a', time: '14:15' },
-  { id: 3, role: 'user', text: 'Boleh kasih contoh soalnya?', time: '14:16' },
-  { id: 4, role: 'ai', text: 'Contoh: Sebuah benda bermassa 5 kg didorong dengan gaya 20 N. Berapakah percepatannya? Jawab: a = F/m = 20/5 = 4 m/s²', time: '14:16' },
-]
-
-const totalPages = ref(42)
-const visiblePages = computed(() => {
-  const pages = []
-  for (let i = Math.max(1, currentPage.value - 1); i <= Math.min(totalPages.value, currentPage.value + 1); i++) {
-    pages.push(i)
-  }
-  return pages
+onMounted(async () => {
+  await Promise.all([fetchOptions(), fetchDashboardStats(), fetchCurrentTab()])
 })
 
-function getInitials(name) {
-  return name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
+async function fetchOptions() {
+  const [classData, subjectData, teacherData] = await Promise.all([
+    listClasses({ page: 1, page_size: 200 }).catch(() => ({ items: [] })),
+    listSubjects({ page: 1, page_size: 200 }).catch(() => ({ items: [] })),
+    listTeachers({ page: 1, page_size: 200 }).catch(() => ({ items: [] }))
+  ])
+  classes.value = classData.items || []
+  subjects.value = subjectData.items || []
+  teachers.value = teacherData.items || []
 }
 
-function openConversation(chat) {
-  selectedChat.value = chat
+async function fetchDashboardStats() {
+  try {
+    const data = await getDashboard('admin')
+    stats.todayChats = data.total_chats_today || 0
+  } catch {
+    stats.todayChats = 0
+  }
+}
+
+function switchTab(tab) {
+  activeTab.value = tab
+  currentPage.value = 1
+  selectedChat.value = null
+  fetchCurrentTab()
+}
+
+function applyFilters() {
+  currentPage.value = 1
+  fetchCurrentTab()
+}
+
+function goToPage(page) {
+  if (page < 1 || page > totalPages.value) return
+  currentPage.value = page
+  fetchCurrentTab()
+}
+
+async function fetchCurrentTab() {
+  clearNotice()
+  loading.value = true
+  try {
+    if (activeTab.value === 'histori') await fetchChatHistory()
+    if (activeTab.value === 'audit') await fetchAuditLogs()
+    if (activeTab.value === 'limit') await fetchChatLimits()
+  } catch (error) {
+    setNotice('error', error.message || 'Gagal memuat data monitoring.')
+  } finally {
+    loading.value = false
+  }
+}
+
+function dateParams() {
+  if (!filters.date) return {}
+  return { start_date: filters.date, end_date: filters.date }
+}
+
+async function fetchChatHistory() {
+  const params = {
+    page: currentPage.value,
+    page_size: pageSize,
+    sort_by: 'updated_at',
+    sort_direction: 'desc',
+    ...dateParams()
+  }
+  if (filters.search) params.search = filters.search
+  if (filters.class_id) params.class_id = filters.class_id
+  if (filters.subject_id) params.subject_id = filters.subject_id
+  if (filters.teacher_id) params.teacher_id = filters.teacher_id
+  const data = await listAdminChatHistory(params)
+  chatRows.value = data.items || []
+  totals.histori = data.total || 0
+  stats.totalChats = totals.histori
+}
+
+async function fetchAuditLogs() {
+  const params = {
+    page: currentPage.value,
+    page_size: pageSize,
+    sort_by: 'created_at',
+    sort_direction: 'desc',
+    ...dateParams()
+  }
+  if (filters.search) params.action = filters.search
+  const data = await listAuditLogs(params)
+  auditRows.value = data.items || []
+  totals.audit = data.total || 0
+  stats.auditEvents = totals.audit
+}
+
+async function fetchChatLimits() {
+  const data = await listChatLimits({ page: currentPage.value, page_size: pageSize })
+  const rows = data.items || []
+  limitRows.value = filters.search
+    ? rows.filter(item => (item.student_name || '').toLowerCase().includes(filters.search.toLowerCase()))
+    : rows
+  totals.limit = data.total || 0
+  stats.limitWarnings = rows.filter(item => item.usage_percent >= 80).length
+}
+
+async function exportPdf() {
+  exporting.value = true
+  clearNotice()
+  try {
+    const filtersPayload = {
+      ...dateParams()
+    }
+    if (filters.class_id) filtersPayload.class_id = filters.class_id
+    if (filters.subject_id) filtersPayload.subject_id = filters.subject_id
+    if (filters.teacher_id) filtersPayload.teacher_id = filters.teacher_id
+    if (filters.search) filtersPayload.search = filters.search
+    const exportLog = await exportChatHistoryPdf(filtersPayload)
+    const blob = await downloadAdminExport(exportLog.id)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = exportLog.file_url?.split('/').pop() || `chat-history-${exportLog.id}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    setNotice('success', `${exportLog.exported_count || 0} percakapan berhasil diekspor.`)
+  } catch (error) {
+    setNotice('error', error.message || 'Gagal mengekspor PDF.')
+  } finally {
+    exporting.value = false
+  }
+}
+
+function initials(name = '') {
+  return name.split(' ').filter(Boolean).map(part => part[0]).join('').slice(0, 2).toUpperCase() || 'NA'
+}
+
+function formatDateTime(value) {
+  if (!value) return '-'
+  return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+}
+
+function setNotice(type, message) {
+  notice.type = type
+  notice.message = message
+}
+
+function clearNotice() {
+  notice.message = ''
 }
 </script>
 
 <style scoped>
-.admin-page {
-  padding: 28px 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-/* Stats */
-.monitor-stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-}
-
-.monitor-stat {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 20px 22px;
-  transition: box-shadow var(--transition), transform var(--transition);
-}
-
-.monitor-stat:hover {
-  box-shadow: var(--shadow-md);
-  transform: translateY(-2px);
-}
-
-.monitor-stat-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-muted);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  margin-bottom: 8px;
-}
-
-.monitor-stat-value {
-  font-size: 28px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-/* Main Card */
-.monitor-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-
-/* Tabs */
-.monitor-tabs {
-  display: flex;
-  border-bottom: 1px solid var(--border);
-  padding: 0 20px;
-}
-
-.monitor-tab-btn {
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  padding: 14px 16px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  font-family: 'Inter', sans-serif;
-  cursor: pointer;
-  transition: color var(--transition), border-color var(--transition);
-  margin-bottom: -1px;
-}
-
-.monitor-tab-btn:hover { color: var(--primary); }
-.monitor-tab-btn--active {
-  color: var(--primary);
-  border-bottom-color: var(--primary);
-  font-weight: 600;
-}
-
-/* Filters */
-.monitor-filters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 20px;
-  flex-wrap: wrap;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.filter-input {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 8px 12px;
-  font-size: 13px;
-  font-family: 'Inter', sans-serif;
-  color: var(--text-primary);
-  background: var(--bg);
-  outline: none;
-  transition: border-color var(--transition), box-shadow var(--transition);
-  min-width: 140px;
-}
-
-.filter-input:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(26, 107, 69, 0.08);
-}
-
+.admin-page { padding: 28px 32px; display: flex; flex-direction: column; gap: 20px; }
+.monitor-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.monitor-stat, .monitor-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.monitor-stat { padding: 18px; display: flex; flex-direction: column; gap: 6px; }
+.monitor-stat span { font-size: 12px; color: var(--text-secondary); text-transform: uppercase; font-weight: 700; }
+.monitor-stat strong { font-size: 26px; color: var(--text-primary); }
+.monitor-tabs { display: flex; padding: 0 18px; border-bottom: 1px solid var(--border); }
+.monitor-tab-btn { border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 15px 16px; color: var(--text-secondary); font-weight: 600; cursor: pointer; }
+.monitor-tab-btn--active { color: var(--primary); border-bottom-color: var(--primary); }
+.monitor-filters { display: flex; gap: 9px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--border-light); }
+.filter-input, .filter-select { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; background: var(--bg); color: var(--text-primary); font: inherit; min-width: 150px; }
+.filter-input { min-width: 220px; }
 .filter-date { min-width: 150px; }
-
-.filter-select {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 8px 10px;
-  font-size: 13px;
-  font-family: 'Inter', sans-serif;
-  color: var(--text-secondary);
-  background: var(--bg);
-  outline: none;
-  cursor: pointer;
-  transition: border-color var(--transition);
-}
-
-.filter-select:focus { border-color: var(--primary); }
-
-.btn-export {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  background: var(--primary);
-  color: white;
-  border: none;
-  border-radius: var(--radius-sm);
-  padding: 8px 14px;
-  font-size: 13px;
-  font-weight: 600;
-  font-family: 'Inter', sans-serif;
-  cursor: pointer;
-  transition: background var(--transition), transform var(--transition);
-  margin-left: auto;
-}
-
-.btn-export:hover {
-  background: var(--primary-dark);
-  transform: translateY(-1px);
-}
-
-/* Table */
 .table-wrapper { overflow-x: auto; }
-
 .monitor-table { width: 100%; border-collapse: collapse; }
-
-.monitor-table thead tr {
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
-}
-
-.monitor-table th {
-  padding: 11px 20px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  text-align: left;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.monitor-table td {
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.monitor-table tbody tr:last-child td { border-bottom: none; }
-.monitor-table tbody tr:hover { background: var(--bg); transition: background 0.15s ease; }
-
-.student-cell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.student-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-full);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  font-size: 11px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.student-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.td-text { font-size: 13px; color: var(--text-primary); }
-.td-muted { font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
-.td-mono { font-size: 12px; color: var(--text-secondary); font-family: monospace; }
-
-.btn-view-conv {
-  background: transparent;
-  border: none;
-  color: var(--primary);
-  font-size: 13px;
-  font-weight: 600;
-  font-family: 'Inter', sans-serif;
-  cursor: pointer;
-  padding: 4px 0;
-  transition: color var(--transition), text-decoration var(--transition);
-}
-
-.btn-view-conv:hover {
-  color: var(--primary-dark);
-  text-decoration: underline;
-}
-
-/* Audit type badges */
-.audit-type-badge {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: var(--radius-full);
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.audit-type--login { background: #dbeafe; color: #1e40af; }
-.audit-type--upload { background: #dcfce7; color: #166534; }
-.audit-type--chat { background: var(--primary-light); color: var(--primary); }
-.audit-type--delete { background: #fee2e2; color: #dc2626; }
-
-/* Progress Bar */
-.progress-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.progress-bar-bg {
-  flex: 1;
-  height: 7px;
-  background: var(--border);
-  border-radius: var(--radius-full);
-  overflow: hidden;
-}
-
-.progress-bar-fill {
-  height: 100%;
-  background: var(--primary);
-  border-radius: var(--radius-full);
-  transition: width 0.4s ease;
-}
-
-.progress-bar-fill--warn { background: #f59e0b; }
-.progress-bar-fill--danger { background: #ef4444; }
-
-.progress-pct {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  min-width: 36px;
-}
-
-.pct--warn { color: #d97706; }
-.pct--danger { color: #dc2626; }
-
-/* Empty State */
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 48px;
-  color: var(--text-muted);
-}
-
-.empty-state svg { stroke: var(--text-muted); opacity: 0.5; }
-.empty-state p { font-size: 13px; }
-
-/* Footer / Pagination */
-.monitor-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 20px;
-  border-top: 1px solid var(--border);
-}
-
-.page-info { font-size: 12px; color: var(--text-secondary); }
-
-.pagination-btns {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.pagination-btn {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 6px 14px;
-  font-size: 12.5px;
-  font-weight: 500;
-  font-family: 'Inter', sans-serif;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition);
-}
-
-.pagination-btn:hover:not(:disabled) {
-  background: var(--primary-light);
-  color: var(--primary);
-}
-
-.pagination-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.page-num-btn {
-  width: 34px;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition), border-color var(--transition);
-}
-
-.page-num-btn:hover { background: var(--primary-light); color: var(--primary); }
-.page-num-btn--active {
-  background: var(--primary);
-  color: white;
-  border-color: var(--primary);
-  font-weight: 700;
-}
-
-/* Conversation Modal */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(4px);
-  z-index: 500;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: fadeIn 0.2s ease;
-}
-
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-
-.conv-modal {
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  width: 100%;
-  max-width: 520px;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  box-shadow: var(--shadow-lg);
-  animation: slideUp 0.25s ease;
-}
-
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.conv-modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18px 20px;
-  border-bottom: 1px solid var(--border);
-}
-
-.conv-modal-title-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.conv-modal-name { font-size: 14px; font-weight: 700; color: var(--text-primary); }
-.conv-modal-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
-
-.modal-close {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 5px;
-  border-radius: var(--radius-sm);
-  display: flex;
-  transition: background var(--transition), color var(--transition);
-}
-
-.modal-close:hover { background: #fff1f2; color: #e11d48; }
-
-.conv-messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.conv-msg { display: flex; flex-direction: column; gap: 4px; }
-.conv-msg--user { align-items: flex-end; }
-.conv-msg--ai { align-items: flex-start; }
-
-.conv-msg-bubble {
-  max-width: 80%;
-  padding: 10px 14px;
-  border-radius: var(--radius-md);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.conv-msg--user .conv-msg-bubble {
-  background: var(--primary);
-  color: white;
-  border-bottom-right-radius: 4px;
-}
-
-.conv-msg--ai .conv-msg-bubble {
-  background: var(--bg);
-  color: var(--text-primary);
-  border: 1px solid var(--border);
-  border-bottom-left-radius: 4px;
-}
-
-.conv-msg-time { font-size: 10.5px; color: var(--text-muted); }
-
-.conv-modal-footer {
-  padding: 14px 20px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  justify-content: flex-end;
-}
-
-.btn-export-conv {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--primary-light);
-  color: var(--primary);
-  border: 1px solid var(--primary-muted);
-  border-radius: var(--radius-sm);
-  padding: 8px 14px;
-  font-size: 12.5px;
-  font-weight: 600;
-  font-family: 'Inter', sans-serif;
-  cursor: pointer;
-  transition: background var(--transition);
-}
-
-.btn-export-conv:hover { background: var(--primary-muted); }
-
-/* Responsive */
-@media (max-width: 900px) {
-  .monitor-stats { grid-template-columns: repeat(2, 1fr); }
-}
-
-@media (max-width: 700px) {
-  .admin-page { padding: 16px; }
-  .monitor-stats { grid-template-columns: 1fr; }
-  .monitor-filters { flex-direction: column; align-items: stretch; }
-  .btn-export { margin-left: 0; }
-}
+.monitor-table th, .monitor-table td { padding: 12px 18px; border-bottom: 1px solid var(--border-light); text-align: left; font-size: 13px; vertical-align: top; }
+.monitor-table th { background: var(--bg); color: var(--text-secondary); font-size: 11px; text-transform: uppercase; }
+.table-state { text-align: center; color: var(--text-muted); padding: 28px; }
+.student-cell { display: flex; align-items: center; gap: 10px; }
+.student-avatar { width: 34px; height: 34px; border-radius: var(--radius-full); color: white; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; }
+.primary-cell { display: flex; flex-direction: column; gap: 3px; }
+.primary-cell span { color: var(--text-muted); font-size: 12px; }
+.status-badge { display: inline-flex; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-full); padding: 4px 8px; font-size: 11px; font-weight: 700; }
+.progress-wrapper { display: flex; align-items: center; gap: 10px; min-width: 150px; }
+.progress-bg { height: 7px; flex: 1; border-radius: var(--radius-full); background: var(--border-light); overflow: hidden; }
+.progress-fill { height: 100%; background: var(--primary); }
+.progress-fill--warn { background: #dc2626; }
+.btn-primary, .btn-secondary, .pagination-btn, .link-btn { border-radius: var(--radius-sm); padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: white; }
+.btn-secondary, .pagination-btn { background: var(--surface); color: var(--text-primary); }
+.link-btn { border: 0; background: transparent; color: var(--primary); padding: 0; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+.monitor-footer { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; color: var(--text-secondary); font-size: 13px; }
+.pagination-actions { display: flex; gap: 8px; }
+.notice { padding: 12px 14px; border-radius: var(--radius-sm); font-size: 13px; }
+.notice--success { background: #dcfce7; color: #166534; }
+.notice--error { background: #fee2e2; color: #991b1b; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .35); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+.conv-modal { background: var(--surface); border-radius: var(--radius-lg); width: min(720px, 100%); max-height: 82vh; display: flex; flex-direction: column; border: 1px solid var(--border); }
+.conv-modal-header { display: flex; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+.conv-modal-header div { display: flex; flex-direction: column; gap: 3px; }
+.conv-modal-header span { color: var(--text-muted); font-size: 12px; }
+.modal-close { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); padding: 7px 10px; }
+.conv-messages { padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.conv-msg { display: flex; flex-direction: column; gap: 4px; max-width: 78%; }
+.conv-msg--user { margin-left: auto; align-items: flex-end; }
+.conv-msg-bubble { padding: 10px 12px; border-radius: var(--radius-md); background: var(--bg); color: var(--text-primary); line-height: 1.45; }
+.conv-msg--user .conv-msg-bubble { background: var(--primary); color: white; }
+.conv-msg-time { font-size: 11px; color: var(--text-muted); }
+@media (max-width: 900px) { .monitor-stats { grid-template-columns: repeat(2, 1fr); } .monitor-footer { flex-direction: column; align-items: stretch; gap: 10px; } }
+@media (max-width: 640px) { .admin-page { padding: 18px; } .monitor-stats { grid-template-columns: 1fr; } .filter-input, .filter-select { width: 100%; } }
 </style>

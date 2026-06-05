@@ -75,6 +75,15 @@
           Pengguna
         </router-link>
 
+        <router-link to="/admin/classes" class="admin-nav-item" active-class="admin-nav-item--active" id="admin-nav-classes" @click="layoutStore.closeAll">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="4" width="18" height="16" rx="2"/>
+            <path d="M16 2v4M8 2v4M3 10h18"/>
+            <path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>
+          </svg>
+          Kelas
+        </router-link>
+
         <router-link to="/admin/academic" class="admin-nav-item" active-class="admin-nav-item--active" id="admin-nav-academic" @click="layoutStore.closeAll">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
