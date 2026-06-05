@@ -53,7 +53,10 @@ class MigrationService(BaseService):
 
         stmt = select(Student).where(
             Student.class_id == from_class_id
-        ).options(selectinload(Student.user))
+        ).options(
+            selectinload(Student.user),
+            selectinload(Student.school_class),
+        )
 
         if mode == MigrationMode.SELECTED:
             if not student_ids:

@@ -71,7 +71,7 @@ async def create_chat_message(
 async def delete_chat_session(
     id: int,
     current_user: CurrentUser = Depends(require_roles(UserRole.STUDENT)),
-    service: MvpService = Depends(get_mvp_service),
+    service: ChatService = Depends(get_chat_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.delete_chat_session(current_user, id)

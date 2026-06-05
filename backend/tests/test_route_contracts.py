@@ -12,6 +12,7 @@ from app.api.routes.deps import (
     get_chat_service,
     get_class_service,
     get_import_service,
+    get_migration_service,
     get_module_service,
     get_student_service,
     get_subject_service,
@@ -97,6 +98,29 @@ class StubService:
             "module_id": module_id,
         }
         return {"deleted": True, "id": module_id}
+
+    async def delete_chat_session(self, current_user, session_id):
+        self.calls["delete_chat_session"] = {
+            "current_user": current_user,
+            "session_id": session_id,
+        }
+        return {"deleted": True, "id": session_id}
+
+    async def preview_migration(self, from_class_id, to_class_id, mode, student_ids):
+        self.calls["preview_migration"] = {
+            "from_class_id": from_class_id,
+            "to_class_id": to_class_id,
+            "mode": mode,
+            "student_ids": student_ids,
+        }
+        return [{"id": 8, "name": "Siswa A", "nis": "NIS-8", "email": "a@example.com"}]
+
+    async def confirm_migration(self, current_user, values):
+        self.calls["confirm_migration"] = {
+            "current_user": current_user,
+            "values": values,
+        }
+        return {"migrated_count": 12}
 
     async def process_module(self, module_id, force_reindex=False):
         self.calls["process_module"] = {"module_id": module_id, "force_reindex": force_reindex}
@@ -809,6 +833,66 @@ async def test_admin_subject_assign_classes_route_forwards_full_class_set() -> N
     assert response.json()["data"]["assigned_count"] == 3
 
 
+@pytest.mark.anyio
+async def test_admin_class_migration_preview_uses_all_students_mode() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_migration_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/admin/class-migrations/preview",
+            json={
+                "from_class_id": 1,
+                "to_class_id": 2,
+                "mode": "all",
+            },
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["preview_migration"] == {
+        "from_class_id": 1,
+        "to_class_id": 2,
+        "mode": "all",
+        "student_ids": [],
+    }
+    assert response.json()["data"][0]["name"] == "Siswa A"
+
+
+@pytest.mark.anyio
+async def test_admin_class_migration_confirm_uses_all_students_mode() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_migration_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/admin/class-migrations",
+            json={
+                "from_class_id": 1,
+                "to_class_id": 2,
+                "academic_year_id": 3,
+                "mode": "all",
+                "reason": "Naik kelas",
+            },
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["confirm_migration"]["values"] == {
+        "from_class_id": 1,
+        "to_class_id": 2,
+        "academic_year_id": 3,
+        "mode": "all",
+        "student_ids": [],
+        "reason": "Naik kelas",
+    }
+    assert response.json()["data"] == {"migrated_count": 12}
+
+
 def build_pdf_bytes(text: str = "Halo PDF siswa") -> bytes:
     body = f"""%PDF-1.4
 1 0 obj
@@ -1093,6 +1177,23 @@ async def test_student_chat_message_accepts_message_only() -> None:
 
     assert response.status_code == 200
     assert stub.calls["create_chat_message"]["message"] == "Jelaskan fotosintesis"
+
+
+@pytest.mark.anyio
+async def test_student_chat_session_delete_uses_chat_service() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.STUDENT)
+    app.dependency_overrides[get_chat_service] = lambda: stub
+    session_id = 10
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.delete(f"/api/student/chat-sessions/{session_id}")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["data"] == {"deleted": True, "id": session_id}
+    assert stub.calls["delete_chat_session"]["session_id"] == session_id
 
 
 @pytest.mark.anyio

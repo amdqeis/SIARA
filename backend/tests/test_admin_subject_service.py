@@ -301,17 +301,30 @@ async def test_preview_migration_returns_students_from_source_class(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     session = FakeSession()
-    student_user = User(
+    student_user_1 = User(
         id=18,
-        name="Siswa Migrasi",
-        email="siswa@example.com",
+        name="Siswa Migrasi 1",
+        email="siswa1@example.com",
         password_hash="x",
         role=UserRole.STUDENT,
         is_active=True,
     )
-    student = Student(id=8, user_id=18, nis="NIS-8", class_id=1)
-    student.user = student_user
-    session.scalars_handler = lambda query: [student] if "FROM students" in query else []
+    student_user_2 = User(
+        id=19,
+        name="Siswa Migrasi 2",
+        email="siswa2@example.com",
+        password_hash="x",
+        role=UserRole.STUDENT,
+        is_active=True,
+    )
+    source_class = SchoolClass(id=1, name="Kelas 1", grade_level=7, academic_year_id=1)
+    student_1 = Student(id=8, user_id=18, nis="NIS-8", class_id=1)
+    student_1.user = student_user_1
+    student_1.school_class = source_class
+    student_2 = Student(id=9, user_id=19, nis="NIS-9", class_id=1)
+    student_2.user = student_user_2
+    student_2.school_class = source_class
+    session.scalars_handler = lambda query: [student_1, student_2] if "FROM students" in query else []
 
     async def fake_require_class(self, class_id: int):
         return SchoolClass(id=class_id, name=f"Kelas {class_id}", grade_level=7, academic_year_id=1)
@@ -322,8 +335,8 @@ async def test_preview_migration_returns_students_from_source_class(
     result = await service.preview_migration(
         from_class_id=1,
         to_class_id=2,
-        mode="selected",
-        student_ids=[8],
+        mode="all",
+        student_ids=[],
     )
 
     assert result == [
@@ -341,16 +354,62 @@ async def test_preview_migration_returns_students_from_source_class(
             "updated_at": None,
             "user": {
                 "id": 18,
-                "name": "Siswa Migrasi",
-                "email": "siswa@example.com",
+                "name": "Siswa Migrasi 1",
+                "email": "siswa1@example.com",
                 "password_hash": "x",
                 "role": UserRole.STUDENT,
                 "is_active": True,
                 "created_at": None,
                 "updated_at": None,
             },
-            "name": "Siswa Migrasi",
-            "email": "siswa@example.com",
+            "class": {
+                "id": 1,
+                "name": "Kelas 1",
+                "grade_level": 7,
+                "homeroom_teacher_id": None,
+                "academic_year_id": 1,
+                "deleted_at": None,
+                "created_at": None,
+                "updated_at": None,
+            },
+            "name": "Siswa Migrasi 1",
+            "email": "siswa1@example.com",
+            "is_active": True,
+        },
+        {
+            "id": 9,
+            "user_id": 19,
+            "nis": "NIS-9",
+            "class_id": 1,
+            "gender": None,
+            "date_of_birth": None,
+            "phone": None,
+            "address": None,
+            "deleted_at": None,
+            "created_at": None,
+            "updated_at": None,
+            "user": {
+                "id": 19,
+                "name": "Siswa Migrasi 2",
+                "email": "siswa2@example.com",
+                "password_hash": "x",
+                "role": UserRole.STUDENT,
+                "is_active": True,
+                "created_at": None,
+                "updated_at": None,
+            },
+            "class": {
+                "id": 1,
+                "name": "Kelas 1",
+                "grade_level": 7,
+                "homeroom_teacher_id": None,
+                "academic_year_id": 1,
+                "deleted_at": None,
+                "created_at": None,
+                "updated_at": None,
+            },
+            "name": "Siswa Migrasi 2",
+            "email": "siswa2@example.com",
             "is_active": True,
         }
     ]
@@ -365,7 +424,7 @@ async def test_confirm_migration_updates_student_class_and_records_history(
     session.get_handler = lambda model, row_id: student if model is Student and row_id == 8 else None
 
     async def fake_preview_migration(self, from_class_id, to_class_id, mode, student_ids):
-        assert (from_class_id, to_class_id, mode, student_ids) == (1, 2, "selected", [8])
+        assert (from_class_id, to_class_id, mode, student_ids) == (1, 2, "all", [])
         return [{"id": 8}]
 
     monkeypatch.setattr(MigrationService, "preview_migration", fake_preview_migration)
@@ -377,8 +436,8 @@ async def test_confirm_migration_updates_student_class_and_records_history(
             "from_class_id": 1,
             "to_class_id": 2,
             "academic_year_id": 3,
-            "mode": "selected",
-            "student_ids": [8],
+            "mode": "all",
+            "student_ids": [],
             "reason": "Naik kelas",
         },
     )

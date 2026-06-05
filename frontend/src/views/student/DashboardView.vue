@@ -292,7 +292,6 @@ function goToChatHistory() {
   max-width: 1100px;
 }
 
-<<<<<<< HEAD
 /* Error Banner */
 .error-banner {
   display: flex;
@@ -306,14 +305,14 @@ function goToChatHistory() {
   font-size: 13.5px;
   font-weight: 500;
   margin-bottom: 8px;
-=======
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stagger-item,
   .stagger-card,
   .stagger-row {
     animation: none;
   }
->>>>>>> 799d18b12893b45d4f7cc1d97d7a9748be8e7d57
 }
 
 /* ============================

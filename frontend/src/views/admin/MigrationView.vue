@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">Alat Migrasi Kelas</h1>
-        <p class="page-subtitle">Pindahkan siswa antar kelas dengan preview dan riwayat backend.</p>
+        <p class="page-subtitle">Pindahkan seluruh siswa dari satu kelas ke kelas tujuan dengan preview backend.</p>
       </div>
       <div class="page-actions">
         <button class="btn-secondary" @click="showHistory = !showHistory">{{ showHistory ? 'Form Migrasi' : 'Riwayat' }}</button>
@@ -94,12 +94,10 @@
         <div class="students-card">
           <div class="section-header">
             <div>
-              <strong>Pilih Siswa</strong>
+              <strong>Preview Siswa</strong>
               <span>{{ sourceClassName || 'Pilih kelas asal terlebih dahulu' }}</span>
             </div>
-            <button class="btn-secondary" :disabled="students.length === 0" @click="toggleSelectAll">
-              {{ allSelected ? 'Batal Pilih Semua' : 'Pilih Semua' }}
-            </button>
+            <span class="section-badge">{{ previewItems.length }} siswa</span>
           </div>
           <div class="table-wrapper">
             <table class="migration-table">
@@ -108,23 +106,19 @@
                   <th>Siswa</th>
                   <th>NIS</th>
                   <th>Email</th>
-                  <th>Pilih</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-if="studentsLoading">
-                  <td colspan="4" class="table-state">Memuat siswa...</td>
+                <tr v-if="previewLoading">
+                  <td colspan="3" class="table-state">Memuat preview migrasi...</td>
                 </tr>
-                <tr v-else-if="students.length === 0">
-                  <td colspan="4" class="table-state">Tidak ada siswa di kelas asal ini.</td>
+                <tr v-else-if="previewItems.length === 0">
+                  <td colspan="3" class="table-state">Pilih kelas asal dan kelas tujuan untuk melihat siswa yang akan dipindahkan.</td>
                 </tr>
-                <tr v-for="student in students" :key="student.id">
+                <tr v-for="student in previewItems" :key="student.id">
                   <td>{{ student.name }}</td>
                   <td>{{ student.nis }}</td>
                   <td>{{ student.email }}</td>
-                  <td>
-                    <input type="checkbox" :value="student.id" v-model="form.student_ids" @change="requestPreview" />
-                  </td>
                 </tr>
               </tbody>
             </table>
@@ -142,13 +136,12 @@
           <strong>Ringkasan Migrasi</strong>
           <div class="summary-row"><span>Dari</span><b>{{ sourceClassName || '-' }}</b></div>
           <div class="summary-row"><span>Ke</span><b>{{ targetClassName || '-' }}</b></div>
-          <div class="summary-row"><span>Siswa dipilih</span><b>{{ form.student_ids.length }}</b></div>
-          <div class="summary-row"><span>Preview backend</span><b>{{ previewItems.length }}</b></div>
+          <div class="summary-row"><span>Siswa dipindahkan</span><b>{{ previewItems.length }}</b></div>
           <div class="preview-list">
             <span v-for="item in previewItems.slice(0, 6)" :key="item.id">{{ item.name }}</span>
             <span v-if="previewItems.length > 6">+{{ previewItems.length - 6 }} siswa</span>
           </div>
-          <button class="btn-primary btn-full" :disabled="!canConfirm || submitting" @click="confirmSelectedMigration">
+          <button class="btn-primary btn-full" :disabled="!canConfirm || submitting" @click="confirmFullMigration">
             {{ submitting ? 'Memigrasi...' : 'Konfirmasi Migrasi' }}
           </button>
         </div>
@@ -164,16 +157,14 @@ import {
   listAcademicYears,
   listClasses,
   listMigrations,
-  listStudents,
   previewMigration
 } from '@/api/admin'
 
 const classes = ref([])
 const academicYears = ref([])
-const students = ref([])
 const previewItems = ref([])
 const historyItems = ref([])
-const studentsLoading = ref(false)
+const previewLoading = ref(false)
 const historyLoading = ref(false)
 const optionsLoading = ref(false)
 const submitting = ref(false)
@@ -186,7 +177,6 @@ const form = reactive({
   from_class_id: '',
   to_class_id: '',
   academic_year_id: '',
-  student_ids: [],
   reason: ''
 })
 
@@ -194,12 +184,10 @@ const historyTotalPages = computed(() => Math.max(1, Math.ceil(historyTotal.valu
 const targetClasses = computed(() => classes.value.filter(item => item.id !== form.from_class_id))
 const sourceClassName = computed(() => classes.value.find(item => item.id === form.from_class_id)?.name || '')
 const targetClassName = computed(() => classes.value.find(item => item.id === form.to_class_id)?.name || '')
-const allSelected = computed(() => students.value.length > 0 && form.student_ids.length === students.value.length)
 const canConfirm = computed(() => Boolean(
   form.from_class_id &&
   form.to_class_id &&
   form.academic_year_id &&
-  form.student_ids.length > 0 &&
   previewItems.value.length > 0
 ))
 
@@ -215,10 +203,10 @@ async function fetchOptions() {
   optionsLoading.value = true
   try {
     const [classData, yearData] = await Promise.all([
-      listClasses({ page: 1, page_size: 200 }),
+      fetchAllClasses(),
       listAcademicYears()
     ])
-    classes.value = Array.isArray(classData?.items) ? classData.items : []
+    classes.value = classData
     academicYears.value = Array.isArray(yearData) ? yearData : yearData.items || []
     const activeYear = academicYears.value.find(item => item.is_active)
     if (activeYear) form.academic_year_id = activeYear.id
@@ -228,56 +216,60 @@ async function fetchOptions() {
   } catch (error) {
     classes.value = []
     academicYears.value = []
-    setNotice('error', error.message || 'Gagal memuat data kelas migrasi.')
+    setNotice('error', getMigrationLoadErrorMessage(error))
   } finally {
     optionsLoading.value = false
   }
 }
 
+async function fetchAllClasses() {
+  const pageSize = 100
+  const firstPage = await listClasses({ page: 1, page_size: pageSize })
+  const initialItems = Array.isArray(firstPage?.items) ? firstPage.items : []
+  const total = Number(firstPage?.total || initialItems.length)
+
+  if (total <= initialItems.length) {
+    return initialItems
+  }
+
+  const totalPages = Math.ceil(total / pageSize)
+  const pages = await Promise.all(
+    Array.from({ length: totalPages - 1 }, (_, index) =>
+      listClasses({ page: index + 2, page_size: pageSize })
+    )
+  )
+
+  return pages.reduce(
+    (allClasses, pageData) => allClasses.concat(Array.isArray(pageData?.items) ? pageData.items : []),
+    initialItems
+  )
+}
+
 async function handleSourceClassChange() {
-  form.student_ids = []
   previewItems.value = []
   if (form.from_class_id === form.to_class_id) form.to_class_id = ''
-  await fetchStudents()
-}
-
-async function fetchStudents() {
-  if (!form.from_class_id) {
-    students.value = []
-    return
-  }
-  studentsLoading.value = true
-  try {
-    const data = await listStudents({ page: 1, page_size: 200, class_id: form.from_class_id, sort_by: 'name' })
-    students.value = data.items || []
-  } catch (error) {
-    setNotice('error', error.message || 'Gagal memuat siswa.')
-  } finally {
-    studentsLoading.value = false
-  }
-}
-
-function toggleSelectAll() {
-  form.student_ids = allSelected.value ? [] : students.value.map(item => item.id)
   requestPreview()
 }
 
 async function requestPreview() {
   previewItems.value = []
-  if (!form.from_class_id || !form.to_class_id || form.student_ids.length === 0) return
+  if (!form.from_class_id || !form.to_class_id) return
+  previewLoading.value = true
   try {
     previewItems.value = await previewMigration({
       from_class_id: form.from_class_id,
       to_class_id: form.to_class_id,
-      mode: 'selected',
-      student_ids: form.student_ids
+      mode: 'all',
+      student_ids: []
     })
   } catch (error) {
     setNotice('error', error.message || 'Gagal membuat preview migrasi.')
+  } finally {
+    previewLoading.value = false
   }
 }
 
-async function confirmSelectedMigration() {
+async function confirmFullMigration() {
   if (!canConfirm.value) return
   submitting.value = true
   clearNotice()
@@ -286,8 +278,8 @@ async function confirmSelectedMigration() {
       from_class_id: form.from_class_id,
       to_class_id: form.to_class_id,
       academic_year_id: form.academic_year_id,
-      mode: 'selected',
-      student_ids: form.student_ids,
+      mode: 'all',
+      student_ids: [],
       reason: form.reason || null
     })
     setNotice('success', `${result.migrated_count || 0} siswa berhasil dimigrasi.`)
@@ -318,9 +310,7 @@ function resetMigration(showForm = true) {
   form.from_class_id = ''
   form.to_class_id = ''
   form.reason = ''
-  form.student_ids = []
   previewItems.value = []
-  students.value = []
   if (showForm) showHistory.value = false
 }
 
@@ -332,6 +322,13 @@ function formatDateTime(value) {
 function setNotice(type, message) {
   notice.type = type
   notice.message = message
+}
+
+function getMigrationLoadErrorMessage(error) {
+  if (error?.message === 'Request tidak valid.') {
+    return 'Gagal memuat daftar kelas migrasi. Request kelas tidak sesuai batas API.'
+  }
+  return error?.message || 'Gagal memuat data kelas migrasi.'
 }
 
 function clearNotice() {
@@ -355,6 +352,7 @@ select, textarea { border: 1px solid var(--border); border-radius: var(--radius-
 .section-header, .table-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border-light); }
 .section-header div { display: flex; flex-direction: column; gap: 3px; }
 .section-header span { color: var(--text-muted); font-size: 12px; }
+.section-badge { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: var(--radius-full); background: var(--primary-light); color: var(--primary); font-size: 12px; font-weight: 600; }
 .table-wrapper { overflow-x: auto; }
 .migration-table { width: 100%; border-collapse: collapse; }
 .migration-table th, .migration-table td { padding: 12px 14px; border-bottom: 1px solid var(--border-light); text-align: left; font-size: 13px; }

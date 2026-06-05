@@ -107,6 +107,28 @@ class ChatService(BaseService):
         data["messages"] = [row_to_dict(message) for message in chat_session.messages]
         return data
 
+    async def delete_chat_session(
+        self, current_user: CurrentUser, session_id: int
+    ) -> dict[str, Any]:
+        """Delete a student-owned chat session."""
+        from app.services.user_service import UserService
+
+        user_service = UserService(self.session)
+        student = await user_service._student_for_user(current_user.id)
+        chat_session = await self.session.get(ChatSession, session_id)
+        if chat_session is None or chat_session.student_id != student.id:
+            raise NotFoundError("Sesi chat tidak ditemukan.")
+
+        await self.session.delete(chat_session)
+        await self._commit()
+        await self._write_audit_log(
+            user_id=current_user.id,
+            action="DELETE_CHAT_SESSION",
+            target_type="chat_sessions",
+            target_id=session_id,
+        )
+        return {"deleted": True, "id": session_id}
+
     async def create_chat_message(
         self,
         current_user: CurrentUser,
