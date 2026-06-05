@@ -3,7 +3,7 @@
     <!-- Chat Main Area -->
     <div class="chat-main">
       <!-- Chat Header -->
-      <header class="chat-header">
+      <header class="chat-header stagger-item" style="--delay: 0">
         <div class="chat-header-left">
           <h1 class="chat-title">Tanya Asisten AI</h1>
         </div>
@@ -21,9 +21,49 @@
           <span>{{ currentDate }}</span>
         </div>
 
-        <template v-for="msg in messages" :key="msg.id">
+        <TransitionGroup name="msg" tag="div" class="messages-list">
           <!-- AI Message -->
-          <div v-if="msg.role === 'ai'" class="message-group message-ai">
+          <div v-for="msg in messages" :key="msg.id"
+            :class="[
+              'message-group',
+              msg.role === 'ai' ? 'message-ai' : 'message-user'
+            ]"
+          >
+            <!-- AI layout -->
+            <template v-if="msg.role === 'ai'">
+              <div class="ai-avatar">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="white"/>
+                  <path d="M2 17L12 22L22 17" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M2 12L12 17L22 12" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <div class="message-content-wrapper">
+                <span class="message-sender-label">Asisten AI</span>
+                <div class="message-bubble message-bubble--ai">
+                  <div class="message-text" v-html="formatMessage(msg.content)"></div>
+                </div>
+              </div>
+            </template>
+
+            <!-- User layout -->
+            <template v-else>
+              <div class="message-content-wrapper message-content-wrapper--user">
+                <span class="message-sender-label message-sender-label--user">Kamu</span>
+                <div class="message-bubble message-bubble--user">
+                  <p class="message-text">{{ msg.content }}</p>
+                </div>
+              </div>
+              <div class="user-avatar-msg">
+                <span>BS</span>
+              </div>
+            </template>
+          </div>
+        </TransitionGroup>
+
+        <!-- Typing indicator -->
+        <Transition name="typing-fade">
+          <div v-if="isTyping" class="message-group message-ai" id="typing-indicator">
             <div class="ai-avatar">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="white"/>
@@ -33,48 +73,18 @@
             </div>
             <div class="message-content-wrapper">
               <span class="message-sender-label">Asisten AI</span>
-              <div class="message-bubble message-bubble--ai">
-                <div class="message-text" v-html="formatMessage(msg.content)"></div>
+              <div class="message-bubble message-bubble--ai typing-bubble">
+                <span class="dot"></span>
+                <span class="dot"></span>
+                <span class="dot"></span>
               </div>
             </div>
           </div>
-
-          <!-- User Message -->
-          <div v-else class="message-group message-user">
-            <div class="message-content-wrapper message-content-wrapper--user">
-              <span class="message-sender-label message-sender-label--user">Kamu</span>
-              <div class="message-bubble message-bubble--user">
-                <p class="message-text">{{ msg.content }}</p>
-              </div>
-            </div>
-            <div class="user-avatar-msg">
-              <span>BS</span>
-            </div>
-          </div>
-        </template>
-
-        <!-- Typing indicator -->
-        <div v-if="isTyping" class="message-group message-ai" id="typing-indicator">
-          <div class="ai-avatar">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="white"/>
-              <path d="M2 17L12 22L22 17" stroke="white" stroke-width="2" stroke-linecap="round"/>
-              <path d="M2 12L12 17L22 12" stroke="white" stroke-width="2" stroke-linecap="round"/>
-            </svg>
-          </div>
-          <div class="message-content-wrapper">
-            <span class="message-sender-label">Asisten AI</span>
-            <div class="message-bubble message-bubble--ai typing-bubble">
-              <span class="dot"></span>
-              <span class="dot"></span>
-              <span class="dot"></span>
-            </div>
-          </div>
-        </div>
+        </Transition>
       </div>
 
       <!-- Input Area -->
-      <div class="input-area">
+      <div class="input-area stagger-item" style="--delay: 1">
         <!-- Subject filter chips -->
         <div class="subject-chips">
           <button
@@ -119,7 +129,7 @@
     <!-- Sidebar Info -->
     <aside class="chat-sidebar">
       <!-- Quota Info -->
-      <div class="quota-card">
+      <div class="quota-card stagger-item" style="--delay: 1">
         <p class="quota-title">Sisa Kuota Harian</p>
         <div class="quota-gauge">
           <svg class="quota-svg" viewBox="0 0 80 80">
@@ -142,7 +152,7 @@
       </div>
 
       <!-- Tips Card -->
-      <div class="tips-card">
+      <div class="tips-card stagger-item" style="--delay: 2">
         <div class="tips-icon">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/>
@@ -160,7 +170,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -203,6 +213,37 @@ const selectedSubject = ref(null)
 const activeSessionId = ref(null)
 const messages = ref([])
 
+// Load session or welcome message
+async function loadSessionOrWelcome() {
+  loading.value = true
+  try {
+    if (route.query.session) {
+      activeSessionId.value = Number(route.query.session)
+      const session = await getChatSession(activeSessionId.value)
+      selectedSubject.value = session.subject_id
+      messages.value = (session.messages || []).map(m => ({
+        id: m.id,
+        role: m.sender_type === 'ai' ? 'ai' : 'user',
+        content: m.message
+      }))
+    } else {
+      activeSessionId.value = null
+      if (route.query.subject) {
+        const match = subjects.value.find(s => String(s.id) === String(route.query.subject) || s.name.toLowerCase() === String(route.query.subject).toLowerCase())
+        selectedSubject.value = match ? match.id : (subjects.value[0]?.id || null)
+      } else {
+        selectedSubject.value = subjects.value[0]?.id || null
+      }
+      setInitialAIWelcome()
+    }
+  } catch (err) {
+    console.error('Failed to load session:', err)
+  } finally {
+    loading.value = false
+    scrollToBottom()
+  }
+}
+
 onMounted(async () => {
   loading.value = true
   try {
@@ -218,32 +259,23 @@ onMounted(async () => {
     }
 
     // 2. Determine subject & session
-    if (route.query.session) {
-      activeSessionId.value = Number(route.query.session)
-      const session = await getChatSession(activeSessionId.value)
-      selectedSubject.value = session.subject_id
-      messages.value = (session.messages || []).map(m => ({
-        id: m.id,
-        role: m.sender_type === 'ai' ? 'ai' : 'user',
-        content: m.message
-      }))
-    } else {
-      if (route.query.subject) {
-        // Map string slug back to subject ID or select matching ID
-        const match = subjectsData.find(s => String(s.id) === String(route.query.subject) || s.name.toLowerCase() === String(route.query.subject).toLowerCase())
-        selectedSubject.value = match ? match.id : (subjectsData[0]?.id || null)
-      } else {
-        selectedSubject.value = subjectsData[0]?.id || null
-      }
-      setInitialAIWelcome()
-    }
+    await loadSessionOrWelcome()
   } catch (err) {
     console.error('Failed to load chat view:', err)
   } finally {
     loading.value = false
-    scrollToBottom()
   }
 })
+
+// Watch for changes to the route session query parameter
+watch(
+  () => route.query.session,
+  async (newSession) => {
+    if (Number(newSession) !== activeSessionId.value) {
+      await loadSessionOrWelcome()
+    }
+  }
+)
 
 function setInitialAIWelcome() {
   const currentSubjName = subjects.value.find(s => s.id === selectedSubject.value)?.name || 'materi'
@@ -314,6 +346,9 @@ async function sendMessage() {
       })
     }
 
+    // Notify sidebar to refresh history (fetches the new session title!)
+    window.dispatchEvent(new CustomEvent('chat-session-updated'))
+
     // Refresh limits
     const limitData = await getChatLimit()
     chatLimit.value = {
@@ -350,6 +385,40 @@ async function scrollToBottom() {
   display: flex;
   height: 100vh;
   overflow: hidden;
+  animation: chatPageFade 0.35s cubic-bezier(0.25, 0.8, 0.25, 1) both;
+}
+
+@keyframes chatPageFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUpFade {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.stagger-item {
+  animation: slideUpFade 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--delay, 0) * 70ms);
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-page,
+  .stagger-item {
+    animation: none;
+  }
 }
 
 /* ============================
@@ -572,6 +641,83 @@ async function scrollToBottom() {
   40% { transform: translateY(-8px); opacity: 1; }
 }
 
+/* ============================
+   Message Entrance Animations
+   ============================ */
+.messages-list {
+  display: contents;
+}
+
+/* All messages: fade + slide up */
+.msg-enter-active {
+  transition: opacity 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
+              transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  will-change: opacity, transform;
+}
+
+.msg-leave-active {
+  transition: opacity 0.15s ease;
+  will-change: opacity;
+}
+
+.msg-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.msg-leave-to {
+  opacity: 0;
+}
+
+/* AI messages slide in from the left slightly */
+.message-ai.msg-enter-from {
+  transform: translateY(10px) translateX(-4px);
+}
+
+/* User messages slide in from the right slightly */
+.message-user.msg-enter-from {
+  transform: translateY(10px) translateX(4px);
+}
+
+/* Typing indicator transition */
+.typing-fade-enter-active {
+  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+  will-change: opacity, transform;
+}
+
+.typing-fade-leave-active {
+  transition: opacity 0.15s ease;
+}
+
+.typing-fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.typing-fade-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-enter-active, .msg-leave-active {
+    transition: opacity 0.1s ease;
+  }
+  .msg-enter-from {
+    transform: none;
+  }
+  .message-ai.msg-enter-from,
+  .message-user.msg-enter-from {
+    transform: none;
+  }
+  .typing-fade-enter-active,
+  .typing-fade-leave-active {
+    transition: opacity 0.1s ease;
+  }
+  .typing-fade-enter-from {
+    transform: none;
+  }
+}
+
 /* Input Area */
 .input-area {
   padding: 16px 28px 24px;
@@ -635,8 +781,25 @@ async function scrollToBottom() {
   color: var(--text-primary);
   resize: none;
   line-height: 1.5;
+  min-height: 21px;
   max-height: 120px;
+  overflow-x: hidden;
   overflow-y: auto;
+  padding: 2px 0;
+}
+
+/* Hide scrollbar track and keep thumb thin to prevent overlapping text */
+.chat-input::-webkit-scrollbar {
+  width: 4px;
+}
+
+.chat-input::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat-input::-webkit-scrollbar-thumb {
+  background: var(--text-muted);
+  border-radius: var(--radius-full);
 }
 
 .chat-input::placeholder {

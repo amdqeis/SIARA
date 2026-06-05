@@ -1,7 +1,7 @@
 <template>
   <div class="riwayat-page">
     <!-- Page Header -->
-    <header class="page-header">
+    <header class="page-header stagger-item" style="--delay: 0">
       <div>
         <h1 class="page-title">Riwayat Percakapan</h1>
         <p class="page-subtitle">Tinjau dan kelola sesi belajar Anda sebelumnya.</p>
@@ -9,7 +9,7 @@
     </header>
 
     <!-- Subject Filter Tabs -->
-    <div class="filter-tabs" id="filter-tabs">
+    <div class="filter-tabs stagger-item" id="filter-tabs" style="--delay: 1">
       <button
         v-for="tab in tabs"
         :key="tab.id"
@@ -23,7 +23,7 @@
     </div>
 
     <!-- Toolbar: Search + Filter + View Toggle -->
-    <div class="toolbar">
+    <div class="toolbar stagger-item" style="--delay: 2">
       <div class="search-box">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="search-icon">
           <circle cx="11" cy="11" r="8"/>
@@ -83,7 +83,7 @@
     </div>
 
     <!-- ============ LIST VIEW ============ -->
-    <div v-if="viewMode === 'list'" class="list-wrapper" id="list-view">
+    <div v-if="viewMode === 'list'" class="list-wrapper stagger-item" id="list-view" style="--delay: 3">
       <table class="riwayat-table">
         <thead>
           <tr>
@@ -95,9 +95,10 @@
         </thead>
         <tbody>
           <tr
-            v-for="item in paginatedHistory"
+            v-for="(item, idx) in paginatedHistory"
             :key="item.id"
-            class="riwayat-row"
+            class="riwayat-row stagger-row"
+            :style="{ '--row-delay': idx }"
             :id="`riwayat-row-${item.id}`"
           >
             <td>
@@ -123,6 +124,13 @@
                   <line x1="16" y1="17" x2="8" y2="17"/>
                 </svg>
                 PDF
+              </button>
+              <button class="btn-aksi-delete" :id="`btn-delete-${item.id}`" @click.stop="confirmDelete(item)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+                Hapus
               </button>
             </td>
           </tr>
@@ -179,12 +187,13 @@
     </div>
 
     <!-- ============ GRID VIEW ============ -->
-    <div v-else class="grid-wrapper" id="grid-view">
+    <div v-else class="grid-wrapper stagger-item" id="grid-view" style="--delay: 3">
       <div class="riwayat-grid">
         <div
-          v-for="item in paginatedHistory"
+          v-for="(item, idx) in paginatedHistory"
           :key="item.id"
-          class="riwayat-card"
+          class="riwayat-card stagger-card"
+          :style="{ '--card-delay': idx }"
           :id="`riwayat-card-${item.id}`"
           @click="viewSession(item)"
         >
@@ -211,6 +220,13 @@
                 <polyline points="14 2 14 8 20 8"/>
               </svg>
               PDF
+            </button>
+            <button class="btn-card-delete" @click.stop="confirmDelete(item)" :id="`btn-card-delete-${item.id}`">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+              Hapus
             </button>
           </div>
         </div>
@@ -264,14 +280,54 @@
         </button>
       </div>
     </div>
+
+    <!-- Custom Elegant Confirm Delete Modal -->
+    <Transition name="confirm-fade">
+      <div v-if="deleteModal.isOpen" class="modal-overlay" @click="closeDeleteModal">
+        <div class="modal confirm-modal" @click.stop>
+          <div class="modal-header confirm-modal-header">
+            <h3>Hapus Percakapan</h3>
+            <button class="btn-close" @click="closeDeleteModal" aria-label="Close">
+              <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <div class="modal-body confirm-modal-body">
+            <div class="warning-icon-wrapper">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+            </div>
+            <div class="confirm-modal-text-content">
+              <p class="modal-confirm-text">Apakah Anda yakin ingin menghapus riwayat percakapan ini?</p>
+              <p v-if="deleteModal.sessionTitle" class="modal-session-title">"{{ deleteModal.sessionTitle }}"</p>
+              <p class="modal-confirm-subtext">Tindakan ini bersifat permanen dan tidak dapat dibatalkan.</p>
+            </div>
+          </div>
+          <div class="modal-footer confirm-modal-footer">
+            <button class="btn btn-outline btn-sm" @click="closeDeleteModal" :disabled="deleteModal.loading">
+              Batal
+            </button>
+            <button class="btn btn-danger btn-sm btn-delete-confirm" @click="executeDelete" :disabled="deleteModal.loading">
+              <span v-if="deleteModal.loading" class="spinner-small"></span>
+              {{ deleteModal.loading ? 'Menghapus...' : 'Hapus' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useHistoriStore } from '@/stores/histori'
-import { listStudentSubjects } from '@/api/chat'
+import { listStudentSubjects, deleteChatSession } from '@/api/chat'
 
 const router = useRouter()
 const historiStore = useHistoriStore()
@@ -302,7 +358,16 @@ onMounted(async () => {
     console.error('Failed to load student subjects:', err)
   }
   historiStore.resetFilters()
+  window.addEventListener('chat-session-updated', refreshHistory)
 })
+
+onUnmounted(() => {
+  window.removeEventListener('chat-session-updated', refreshHistory)
+})
+
+function refreshHistory() {
+  historiStore.fetchHistory(historiStore.currentPage)
+}
 
 const filteredHistory = computed(() => historiStore.chatHistory)
 const paginatedHistory = computed(() =>
@@ -360,9 +425,100 @@ function viewSession(item) {
 function exportPdf(item) {
   console.log('Exporting PDF:', item.id)
 }
+
+const deleteModal = ref({
+  isOpen: false,
+  sessionId: null,
+  sessionTitle: '',
+  loading: false
+})
+
+function confirmDelete(item) {
+  deleteModal.value = {
+    isOpen: true,
+    sessionId: item.id,
+    sessionTitle: item.topic || 'Sesi Chat Baru',
+    loading: false
+  }
+}
+
+function closeDeleteModal() {
+  deleteModal.value.isOpen = false
+}
+
+async function executeDelete() {
+  if (!deleteModal.value.sessionId) return
+  deleteModal.value.loading = true
+  try {
+    await deleteChatSession(deleteModal.value.sessionId)
+    
+    // Refresh list
+    historiStore.fetchHistory(historiStore.currentPage)
+    
+    // Notify other components (like sidebar)
+    window.dispatchEvent(new CustomEvent('chat-session-updated'))
+    closeDeleteModal()
+  } catch (err) {
+    console.error('Failed to delete session:', err)
+    alert('Gagal menghapus percakapan.')
+  } finally {
+    deleteModal.value.loading = false
+  }
+}
 </script>
 
 <style scoped>
+/* ============================
+   Staggered Entrance Animation System
+   ============================ */
+@keyframes slideUpFade {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardPop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.stagger-item {
+  animation: slideUpFade 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--delay, 0) * 75ms);
+  will-change: opacity, transform;
+}
+
+.stagger-row {
+  animation: slideUpFade 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(260ms + var(--row-delay, 0) * 55ms);
+  will-change: opacity, transform;
+}
+
+.stagger-card {
+  animation: cardPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(220ms + var(--card-delay, 0) * 50ms);
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger-item,
+  .stagger-row,
+  .stagger-card {
+    animation: none;
+  }
+}
+
 .riwayat-page {
   padding: 32px 36px;
   max-width: 1100px;
@@ -940,5 +1096,179 @@ function exportPdf(item) {
   .pg-btn.pg-nav svg {
     margin: 0;
   }
+}
+
+.btn-aksi-delete {
+  background: transparent;
+  color: #ef4444;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: all var(--transition);
+  cursor: pointer;
+  border: none;
+}
+
+.btn-aksi-delete:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.btn-card-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  transition: all var(--transition);
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.btn-card-delete:hover {
+  background: #fca5a5;
+  color: #991b1b;
+}
+
+/* Custom Confirm Modal styling */
+.confirm-modal {
+  max-width: 440px;
+  overflow: hidden;
+  text-align: left;
+}
+
+.confirm-modal-header {
+  padding: 16px 20px;
+}
+
+.confirm-modal-header h3 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.confirm-modal-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px;
+}
+
+.warning-icon-wrapper {
+  background: var(--color-error-light);
+  color: var(--color-error);
+  padding: 10px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.confirm-modal-text-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.modal-confirm-text {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.modal-session-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-style: italic;
+  background: var(--color-gray-50);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border-left: 3px solid var(--color-error);
+  margin: 2px 0;
+  word-break: break-all;
+}
+
+.modal-confirm-subtext {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.confirm-modal-footer {
+  padding: 12px 20px;
+  background: var(--color-gray-50);
+  gap: 10px;
+}
+
+.btn-close {
+  background: transparent;
+  color: var(--text-muted);
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-fast);
+}
+
+.btn-close:hover {
+  background: var(--color-gray-100);
+  color: var(--text-primary);
+}
+
+.spinner-small {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+/* Custom Confirm Modal Transitions */
+.confirm-fade-enter-active,
+.confirm-fade-leave-active {
+  transition: opacity 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.confirm-fade-enter-from,
+.confirm-fade-leave-to {
+  opacity: 0;
+}
+
+.confirm-fade-enter-active .confirm-modal {
+  transition: transform 0.25s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.25s ease;
+  will-change: transform, opacity;
+}
+
+.confirm-fade-leave-active .confirm-modal {
+  transition: transform 0.2s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.2s ease;
+  will-change: transform, opacity;
+}
+
+.confirm-fade-enter-from .confirm-modal {
+  opacity: 0;
+  transform: scale(0.96) translateY(12px);
+}
+
+.confirm-fade-leave-to .confirm-modal {
+  opacity: 0;
+  transform: scale(0.96) translateY(12px);
 }
 </style>

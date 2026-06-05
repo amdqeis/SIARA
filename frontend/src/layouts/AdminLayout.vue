@@ -22,7 +22,7 @@
             <path d="M2 12L12 17L22 12" stroke="white" stroke-width="2" stroke-linecap="round"/>
           </svg>
         </div>
-        <span class="mobile-logo-name">EduAI Admin</span>
+        <span class="mobile-logo-name">Learning Arrafi</span>
       </div>
       <div class="admin-mobile-avatar">
         <span>{{ adminInitials }}</span>
@@ -48,7 +48,7 @@
           </svg>
         </div>
         <div class="admin-logo-text">
-          <span class="admin-logo-name">EduAI Admin</span>
+          <span class="admin-logo-name">Learning Arrafi</span>
           <span class="admin-logo-sub">Sistem Akademik</span>
         </div>
       </div>
