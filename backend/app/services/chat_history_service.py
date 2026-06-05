@@ -179,6 +179,93 @@ class ChatHistoryService(BaseService):
             return await self._teacher_dashboard(current_user)
         return await self._student_dashboard(current_user)
 
+    async def _history_for_export(
+        self,
+        current_user: CurrentUser,
+        filters: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Build full chat history export payload."""
+        def parse_date(value: Any) -> date | None:
+            if not value:
+                return None
+            if isinstance(value, date):
+                return value
+            try:
+                return date.fromisoformat(str(value))
+            except ValueError:
+                return None
+
+        base_filters = {
+            "student_id": filters.get("student_id"),
+            "class_id": filters.get("class_id"),
+            "subject_id": filters.get("subject_id"),
+            "start_date": parse_date(filters.get("start_date")),
+            "end_date": parse_date(filters.get("end_date")),
+            "search": filters.get("search"),
+            "sort_by": filters.get("sort_by"),
+            "sort_direction": filters.get("sort_direction", "desc"),
+        }
+
+        page = 1
+        page_size = 100
+        items: list[dict[str, Any]] = []
+        total = 0
+
+        while True:
+            if current_user.role == UserRole.ADMIN:
+                result = await self.list_admin_chat_history(
+                    page=page,
+                    page_size=page_size,
+                    student_id=base_filters["student_id"],
+                    class_id=base_filters["class_id"],
+                    subject_id=base_filters["subject_id"],
+                    teacher_id=filters.get("teacher_id"),
+                    start_date=base_filters["start_date"],
+                    end_date=base_filters["end_date"],
+                    search=base_filters["search"],
+                    sort_by=base_filters["sort_by"],
+                    sort_direction=base_filters["sort_direction"],
+                )
+            elif current_user.role == UserRole.TEACHER:
+                result = await self.list_teacher_chat_history(
+                    current_user,
+                    page=page,
+                    page_size=page_size,
+                    class_id=base_filters["class_id"],
+                    subject_id=base_filters["subject_id"],
+                    student_id=base_filters["student_id"],
+                    start_date=base_filters["start_date"],
+                    end_date=base_filters["end_date"],
+                    search=base_filters["search"],
+                    sort_by=base_filters["sort_by"],
+                    sort_direction=base_filters["sort_direction"],
+                )
+            else:
+                result = await self.list_student_chat_history(
+                    current_user,
+                    page=page,
+                    page_size=page_size,
+                    subject_id=base_filters["subject_id"],
+                    start_date=base_filters["start_date"],
+                    end_date=base_filters["end_date"],
+                    search=base_filters["search"],
+                    sort_by=base_filters["sort_by"],
+                    sort_direction=base_filters["sort_direction"],
+                )
+
+            batch = result.get("items", [])
+            items.extend(batch)
+            total = result.get("total", total)
+            if not batch or len(items) >= total:
+                break
+            page += 1
+
+        return {
+            "items": items,
+            "total": total,
+            "filters": base_filters,
+        }
+
     # ==== Helper Methods ====
 
     async def _teacher_scope_conditions(self, teacher_id: int) -> list[Any]:

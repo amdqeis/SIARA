@@ -19,6 +19,7 @@ from app.api.routes.module_processing import router as module_processing_router
 from app.api.routes.modules import router as modules_router
 from app.api.routes.students import router as students_router
 from app.api.routes.subjects import router as subjects_router
+from app.api.routes.teacher_profile import router as teacher_profile_router
 from app.api.routes.teachers import router as teachers_router
 from app.api.routes.teaching_assignments import router as teaching_assignments_router
 from app.api.routes.users import router as users_router
@@ -57,6 +58,7 @@ api_router.include_router(
     teaching_assignments_router,
     tags=["teaching assignments"],
 )
+api_router.include_router(teacher_profile_router, tags=["teacher profile"])
 api_router.include_router(
     academic_years_router,
     prefix="/admin/academic-years",

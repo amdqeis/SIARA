@@ -1,10 +1,9 @@
 <template>
   <div class="dashboard">
-    <!-- Welcome Banner -->
     <section class="welcome-banner" id="welcome-banner">
       <div class="welcome-content">
-        <h2 class="welcome-title">Selamat datang, Pak/Bu Guru</h2>
-        <p class="welcome-text">Berikut adalah ringkasan aktivitas pembelajaran dan interaksi AI siswa Anda hari ini.</p>
+        <h2 class="welcome-title">Selamat datang, {{ authStore.userName }}</h2>
+        <p class="welcome-text">Berikut ringkasan aktivitas pembelajaran dan interaksi siswa Anda hari ini.</p>
       </div>
       <div class="welcome-decoration">
         <svg width="120" height="120" viewBox="0 0 120 120" fill="none" opacity="0.15">
@@ -16,84 +15,81 @@
       </div>
     </section>
 
-    <!-- Stat Cards -->
-    <section class="stats-grid" id="stats-section">
-      <StatCard
-        id="stat-kelas"
-        label="TOTAL KELAS DIAJAR"
-        :value="dashboardStore.stats.total_kelas || 0"
-        :icon="icons.kelas"
-        icon-bg="var(--color-primary-50)"
-      />
-      <StatCard
-        id="stat-mapel"
-        label="TOTAL MATA PELAJARAN"
-        :value="dashboardStore.stats.total_mapel || 0"
-        :icon="icons.mapel"
-        icon-bg="var(--color-primary-50)"
-      />
-      <StatCard
-        id="stat-modul"
-        label="MODUL DIUPLOAD"
-        :value="dashboardStore.stats.total_modul || 0"
-        :icon="icons.modul"
-        icon-bg="var(--color-primary-50)"
-      />
-      <StatCard
-        id="stat-chat"
-        label="CHAT SISWA (HARI INI)"
-        :value="dashboardStore.stats.total_chat_today || 0"
-        :icon="icons.chat"
-        icon-bg="var(--color-primary-50)"
-      />
-    </section>
+    <div v-if="dashboardStore.loading" class="state-card">Memuat dashboard guru...</div>
+    <div v-else-if="dashboardStore.error" class="state-card state-card--error">{{ dashboardStore.error }}</div>
 
-    <!-- Main Content Grid -->
-    <div class="dashboard-grid">
-      <!-- Left Column -->
-      <div class="dashboard-left">
-        <!-- Kelas & Mapel -->
-        <section class="section-card card" id="kelas-mapel-section">
-          <div class="section-header">
-            <h3>Kelas & Mapel Saya</h3>
-            <router-link to="/modul" class="link-all">Lihat Semua</router-link>
-          </div>
-          <div class="classes-grid">
-            <ClassCard
-              v-for="cls in dashboardStore.classes"
-              :key="cls.id"
-              :class-data="cls"
-              @viewHistory="navigateToHistory"
-              @viewModul="navigateToModul"
-            />
-          </div>
-        </section>
-
-        <!-- Chart -->
-        <QuestionChart
-          :chart-data="dashboardStore.chartData"
-          @period-change="dashboardStore.setChartPeriod"
+    <template v-else>
+      <section class="stats-grid" id="stats-section">
+        <StatCard
+          id="stat-kelas"
+          label="TOTAL KELAS DIAJAR"
+          :value="dashboardStore.stats.total_kelas || 0"
+          :icon="icons.kelas"
+          icon-bg="var(--color-primary-50)"
         />
-      </div>
-
-      <!-- Right Column -->
-      <div class="dashboard-right">
-        <!-- Homeroom Panel -->
-        <HomeroomPanel v-if="dashboardStore.homeroom" :homeroom="dashboardStore.homeroom" />
-        
-        <!-- Activity Panel -->
-        <ActivityPanel
-          :activities="dashboardStore.activities"
-          @viewAll="navigateToHistory"
+        <StatCard
+          id="stat-mapel"
+          label="TOTAL MATA PELAJARAN"
+          :value="dashboardStore.stats.total_mapel || 0"
+          :icon="icons.mapel"
+          icon-bg="var(--color-primary-50)"
         />
+        <StatCard
+          id="stat-modul"
+          label="MODUL DIUPLOAD"
+          :value="dashboardStore.stats.total_modul || 0"
+          :icon="icons.modul"
+          icon-bg="var(--color-primary-50)"
+        />
+        <StatCard
+          id="stat-chat"
+          label="CHAT SISWA (HARI INI)"
+          :value="dashboardStore.stats.total_chat_today || 0"
+          :icon="icons.chat"
+          icon-bg="var(--color-primary-50)"
+        />
+      </section>
+
+      <div class="dashboard-grid">
+        <div class="dashboard-left">
+          <section class="section-card card" id="kelas-mapel-section">
+            <div class="section-header">
+              <h3>Kelas & Mapel Saya</h3>
+              <router-link to="/guru/modul" class="link-all">Lihat Semua</router-link>
+            </div>
+            <div v-if="dashboardStore.classes.length === 0" class="empty-state">Belum ada kelas atau mapel yang ditugaskan.</div>
+            <div v-else class="classes-grid">
+              <ClassCard
+                v-for="cls in dashboardStore.classes"
+                :key="cls.id"
+                :class-data="cls"
+                @viewHistory="navigateToHistory"
+                @viewModul="navigateToModul"
+              />
+            </div>
+          </section>
+          <QuestionChart
+            :chart-data="dashboardStore.chartData"
+            @period-change="dashboardStore.setChartPeriod"
+          />
+        </div>
+
+        <div class="dashboard-right">
+          <HomeroomPanel v-if="dashboardStore.homeroom?.classes?.length" :homeroom="dashboardStore.homeroom" />
+          <ActivityPanel
+            :activities="dashboardStore.activities"
+            @viewAll="navigateToHistory"
+          />
+        </div>
       </div>
-    </div>
+    </template>
   </div>
 </template>
 
 <script setup>
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import { useDashboardStore } from '@/stores/dashboard'
 import StatCard from '@/components/dashboard/StatCard.vue'
 import ClassCard from '@/components/dashboard/ClassCard.vue'
@@ -102,6 +98,7 @@ import ActivityPanel from '@/components/dashboard/ActivityPanel.vue'
 import QuestionChart from '@/components/dashboard/QuestionChart.vue'
 
 const router = useRouter()
+const authStore = useAuthStore()
 const dashboardStore = useDashboardStore()
 
 const icons = {

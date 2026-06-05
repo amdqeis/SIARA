@@ -20,8 +20,18 @@
         <span class="info-value">{{ teacher.email }}</span>
       </div>
       <div class="info-item">
-        <span class="info-label">Status Kepegawaian</span>
-        <span class="status-badge-active">{{ teacher.status }}</span>
+        <span class="info-label">Nomor HP</span>
+        <span class="info-value">{{ teacher.phone || '-' }}</span>
+      </div>
+      <div class="info-item">
+        <span class="info-label">Alamat</span>
+        <span class="info-value">{{ teacher.address || '-' }}</span>
+      </div>
+      <div class="info-item">
+        <span class="info-label">Status Akun</span>
+        <span :class="teacher.is_active ? 'status-badge-active' : 'status-badge-inactive'">
+          {{ teacher.is_active ? 'Aktif' : 'Tidak Aktif' }}
+        </span>
       </div>
     </div>
   </div>
@@ -85,6 +95,18 @@ defineProps({
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   border: 1px solid var(--color-primary-200);
+}
+
+.status-badge-inactive {
+  display: inline-block;
+  width: fit-content;
+  padding: 3px 12px;
+  border-radius: var(--radius-full);
+  background: var(--color-error-light);
+  color: var(--color-error);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  border: 1px solid #fecaca;
 }
 
 @media (max-width: 900px) {

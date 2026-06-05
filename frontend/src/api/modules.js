@@ -44,6 +44,13 @@ export async function deleteTeacherModule(id) {
   return res.data
 }
 
+export async function downloadTeacherModuleFile(id) {
+  const res = await apiClient.get(`/files/modules/${id}/download`, {
+    responseType: 'blob'
+  })
+  return res
+}
+
 // ─── Admin Modules ───
 
 export async function listAdminModules(params = {}) {

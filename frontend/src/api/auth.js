@@ -35,3 +35,12 @@ export async function getMyTeachingAssignments() {
   const res = await apiClient.get('/teacher/teaching-assignments')
   return res.data
 }
+
+/**
+ * GET /api/teacher/profile
+ * @returns {{ id, name, email, nip, phone, address, is_active, homeroom_classes, teaching_assignments }}
+ */
+export async function getMyTeacherProfile() {
+  const res = await apiClient.get('/teacher/profile')
+  return res.data
+}

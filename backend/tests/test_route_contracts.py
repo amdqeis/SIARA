@@ -11,11 +11,14 @@ from app.api.routes import modules as modules_route
 from app.api.routes.deps import (
     get_chat_service,
     get_class_service,
+    get_dashboard_service,
+    get_export_service,
     get_import_service,
     get_migration_service,
     get_module_service,
     get_student_service,
     get_subject_service,
+    get_teacher_service,
 )
 from app.common.school_user_import import (
     ADMIN_HEADERS,
@@ -28,6 +31,7 @@ from app.common.school_user_import import (
     TEMPLATE_FILE_PATH,
     read_xlsx_workbook,
 )
+from app.core.config import get_settings
 from app.core.constants import UserRole
 from app.core.rbac import CurrentUser, get_current_user
 from app.main import app
@@ -99,12 +103,44 @@ class StubService:
         }
         return {"deleted": True, "id": module_id}
 
+    async def authorize_module_download(self, current_user, module_id):
+        self.calls["authorize_module_download"] = {
+            "current_user": current_user,
+            "module_id": module_id,
+        }
+        return {
+            "file_path": "modules/pdf/2026/05/modul-ipa-demo.pdf",
+            "mime_type": "application/pdf",
+        }
+
     async def delete_chat_session(self, current_user, session_id):
         self.calls["delete_chat_session"] = {
             "current_user": current_user,
             "session_id": session_id,
         }
         return {"deleted": True, "id": session_id}
+
+    async def create_chat_history_export(self, current_user, filters):
+        self.calls["create_chat_history_export"] = {
+            "current_user": current_user,
+            "filters": filters,
+        }
+        return {
+            "id": 21,
+            "file_url": "exports/chat-history-20260605.pdf",
+            "exported_count": 5,
+        }
+
+    async def authorize_export_download(self, current_user, export_id):
+        self.calls["authorize_export_download"] = {
+            "current_user": current_user,
+            "export_id": export_id,
+        }
+        return {
+            "file_path": "exports/chat-history-20260605.pdf",
+            "mime_type": "application/pdf",
+            "filename": "chat-history-20260605.pdf",
+        }
 
     async def preview_migration(self, from_class_id, to_class_id, mode, student_ids):
         self.calls["preview_migration"] = {
@@ -125,6 +161,120 @@ class StubService:
     async def process_module(self, module_id, force_reindex=False):
         self.calls["process_module"] = {"module_id": module_id, "force_reindex": force_reindex}
         return {"processed_chunks": 3, "module_id": str(module_id)}
+
+    async def dashboard_summary(self, current_user):
+        self.calls["dashboard_summary"] = {"current_user": current_user}
+        return {
+            "stats": {
+                "total_kelas": 2,
+                "total_mapel": 3,
+                "total_modul": 4,
+                "total_chat_today": 5,
+                "total_students_in_scope": 6,
+            },
+            "classes": [
+                {
+                    "id": 1,
+                    "name": "7A",
+                    "subject": "Matematika",
+                    "academic_year": "2025/2026",
+                    "total_students": 30,
+                }
+            ],
+            "homeroom": {
+                "classes": [
+                    {
+                        "id": 1,
+                        "class_name": "7A",
+                        "academic_year": "2025/2026",
+                        "total_students": 30,
+                        "active_today": 4,
+                        "most_active": {"name": "Siswa A", "questions": 8},
+                    }
+                ],
+                "total_students": 30,
+                "active_today": 4,
+            },
+            "activities": [
+                {
+                    "id": 1,
+                    "type": "chat",
+                    "text": "Siswa A bertanya 2x di Matematika",
+                    "student": "Siswa A",
+                    "class": "7A",
+                    "time": "05 Jun, 10:30",
+                    "status": "2 pertanyaan",
+                    "status_type": "success",
+                }
+            ],
+            "chart_data": {
+                "labels": ["01 Jun", "02 Jun"],
+                "values": [1, 2],
+            },
+            "generated_at": "2026-06-05T00:00:00+00:00",
+        }
+
+    async def get_my_profile(self, current_user):
+        self.calls["get_my_profile"] = {"current_user": current_user}
+        return {
+            "id": 3,
+            "name": "Bu Guru",
+            "email": "guru@example.com",
+            "nip": "NIP003",
+            "phone": "08123456789",
+            "address": "Jl. Sekolah 1",
+            "is_active": True,
+            "homeroom_classes": [
+                {
+                    "id": 1,
+                    "name": "7A",
+                    "academic_year_name": "2025/2026",
+                    "total_students": 30,
+                },
+                {
+                    "id": 2,
+                    "name": "8B",
+                    "academic_year_name": "2025/2026",
+                    "total_students": 28,
+                },
+            ],
+            "teaching_assignments": [
+                {
+                    "id": 11,
+                    "teacher_id": 3,
+                    "class_id": 1,
+                    "subject_id": 2,
+                    "academic_year_id": 4,
+                    "name": "7A",
+                    "class_name": "7A",
+                    "subject_name": "Matematika",
+                    "subject_code": "MTK",
+                    "academic_year_name": "2025/2026",
+                    "total_students": 30,
+                    "is_homeroom": True,
+                    "class": {"id": 1, "name": "7A"},
+                    "subject": {"id": 2, "name": "Matematika", "code": "MTK"},
+                    "academic_year": {"id": 4, "name": "2025/2026"},
+                },
+                {
+                    "id": 12,
+                    "teacher_id": 3,
+                    "class_id": 2,
+                    "subject_id": 3,
+                    "academic_year_id": 4,
+                    "name": "8B",
+                    "class_name": "8B",
+                    "subject_name": "IPA",
+                    "subject_code": "IPA",
+                    "academic_year_name": "2025/2026",
+                    "total_students": 28,
+                    "is_homeroom": False,
+                    "class": {"id": 2, "name": "8B"},
+                    "subject": {"id": 3, "name": "IPA", "code": "IPA"},
+                    "academic_year": {"id": 4, "name": "2025/2026"},
+                },
+            ],
+        }
 
     async def get_admin_module(self, module_id):
         self.calls["get_admin_module"] = {"module_id": module_id}
@@ -462,6 +612,122 @@ async def test_teacher_module_delete_returns_standard_success() -> None:
     assert stub.calls["delete_teacher_module"]["module_id"] == 7
     assert stub.calls["delete_teacher_module"]["current_user"].role == UserRole.TEACHER
     assert response.json()["data"] == {"deleted": True, "id": 7}
+
+
+@pytest.mark.anyio
+async def test_teacher_dashboard_route_returns_frontend_payload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
+    app.dependency_overrides[get_dashboard_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/teacher/dashboard")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["dashboard_summary"]["current_user"].role == UserRole.TEACHER
+    body = response.json()["data"]
+    assert body["stats"]["total_kelas"] == 2
+    assert body["classes"][0]["subject"] == "Matematika"
+    assert body["homeroom"]["classes"][0]["class_name"] == "7A"
+    assert body["activities"][0]["type"] == "chat"
+    assert body["chart_data"]["labels"] == ["01 Jun", "02 Jun"]
+
+
+@pytest.mark.anyio
+async def test_teacher_profile_route_returns_profile_payload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
+    app.dependency_overrides[get_teacher_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/teacher/profile")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["get_my_profile"]["current_user"].role == UserRole.TEACHER
+    body = response.json()["data"]
+    assert body["phone"] == "08123456789"
+    assert len(body["homeroom_classes"]) == 2
+    assert body["teaching_assignments"][0]["subject_name"] == "Matematika"
+
+
+@pytest.mark.anyio
+async def test_teacher_module_download_route_returns_file_response(tmp_path) -> None:
+    stub = StubService()
+    storage_root = tmp_path / "storage"
+    module_path = storage_root / "modules" / "pdf" / "2026" / "05" / "modul-ipa-demo.pdf"
+    module_path.parent.mkdir(parents=True, exist_ok=True)
+    module_path.write_bytes(build_pdf_bytes("Unduhan modul guru"))
+
+    async def authorize_module_download(current_user, module_id):
+        stub.calls["authorize_module_download"] = {
+            "current_user": current_user,
+            "module_id": module_id,
+        }
+        return {
+            "file_path": "modules/pdf/2026/05/modul-ipa-demo.pdf",
+            "mime_type": "application/pdf",
+        }
+
+    stub.authorize_module_download = authorize_module_download
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
+    app.dependency_overrides[get_module_service] = lambda: stub
+    settings = get_settings()
+    original_storage_dir = settings.storage_dir
+    settings.storage_dir = storage_root
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/files/modules/7/download")
+    finally:
+        settings.storage_dir = original_storage_dir
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["authorize_module_download"]["module_id"] == 7
+    assert response.headers["content-type"].startswith("application/pdf")
+
+
+@pytest.mark.anyio
+async def test_teacher_chat_history_export_and_download_routes_work(tmp_path) -> None:
+    stub = StubService()
+    export_file = tmp_path / "chat-history-20260605.pdf"
+    export_file.write_bytes(build_pdf_bytes("Ekspor histori chat"))
+
+    async def authorize_export_download(current_user, export_id):
+        stub.calls["authorize_export_download"] = {
+            "current_user": current_user,
+            "export_id": export_id,
+        }
+        return {
+            "file_path": str(export_file),
+            "mime_type": "application/pdf",
+            "filename": export_file.name,
+        }
+
+    stub.authorize_export_download = authorize_export_download
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
+    app.dependency_overrides[get_export_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        export_response = await client.post(
+            "/api/exports/chat-history/pdf",
+            json={"filters": {"class_id": 1, "search": "mat"}},
+        )
+        download_response = await client.get("/api/files/exports/21/download")
+
+    app.dependency_overrides.clear()
+
+    assert export_response.status_code == 200
+    assert stub.calls["create_chat_history_export"]["filters"] == {"class_id": 1, "search": "mat"}
+    assert export_response.json()["data"]["exported_count"] == 5
+    assert download_response.status_code == 200
+    assert stub.calls["authorize_export_download"]["export_id"] == 21
+    assert download_response.headers["content-type"].startswith("application/pdf")
 
 
 @pytest.mark.anyio

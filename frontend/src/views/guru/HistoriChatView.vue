@@ -24,9 +24,12 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="12" y2="14"/>
         </svg>
-        Export to PDF
+        Ekspor PDF
       </button>
     </div>
+
+    <div v-if="historiStore.loading" class="state-card">Memuat histori chat...</div>
+    <div v-else-if="historiStore.error" class="state-card state-card--error">{{ historiStore.error }}</div>
 
     <!-- Filters -->
     <div class="filters-card card" id="histori-filters">
@@ -76,15 +79,18 @@
         <table class="table" id="histori-table">
           <thead>
             <tr>
-              <th>Student</th>
-              <th>Class</th>
-              <th>Topic/Subject</th>
-              <th>Date & Time</th>
-              <th style="text-align: center">Action</th>
+              <th>Siswa</th>
+              <th>Kelas</th>
+              <th>Topik/Mapel</th>
+              <th>Tanggal & Waktu</th>
+              <th style="text-align: center">Aksi</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="chat in historiStore.paginatedHistory" :key="chat.id">
+            <tr v-if="historiStore.loading">
+              <td colspan="5" class="empty-state">Memuat data...</td>
+            </tr>
+            <tr v-else v-for="chat in historiStore.paginatedHistory" :key="chat.id">
               <td>
                 <div class="student-cell">
                   <div class="student-avatar" :style="{ background: chat.student_color }">
@@ -108,7 +114,7 @@
                 </button>
               </td>
             </tr>
-            <tr v-if="historiStore.paginatedHistory.length === 0">
+            <tr v-if="!historiStore.loading && historiStore.paginatedHistory.length === 0">
               <td colspan="5" class="empty-state">
                 <div class="empty-content">
                   <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--color-gray-300)" stroke-width="1.5"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
@@ -150,6 +156,7 @@ import { ref, onMounted, watch } from 'vue'
 import { useHistoriStore } from '@/stores/histori'
 import ChatDetailModal from '@/components/histori/ChatDetailModal.vue'
 import PaginationBar from '@/components/shared/PaginationBar.vue'
+import { downloadAdminExport, exportChatHistoryPdf } from '@/api/exports'
 
 const historiStore = useHistoriStore()
 const toast = ref({ show: false, message: '' })
@@ -175,11 +182,32 @@ function viewDetail(chatId) {
   historiStore.viewDetail(chatId)
 }
 
-function exportToPdf() {
-  toast.value = { show: true, message: 'Mengekspor histori chat ke PDF...' }
-  setTimeout(() => {
-    toast.value.show = false
-  }, 3000)
+async function exportToPdf() {
+  try {
+    const filters = {
+      search: historiStore.searchQuery || undefined,
+      class_id: historiStore.filterClass || undefined,
+      subject_id: historiStore.filterSubject || undefined,
+      start_date: historiStore.filterDate || undefined
+    }
+    const exportLog = await exportChatHistoryPdf(filters)
+    const blob = await downloadAdminExport(exportLog.id)
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = exportLog.file_url?.split('/').pop() || `chat-history-${exportLog.id}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.URL.revokeObjectURL(url)
+    toast.value = { show: true, message: `${exportLog.exported_count || 0} percakapan berhasil diekspor.` }
+  } catch (error) {
+    toast.value = { show: true, message: error.message || 'Gagal mengekspor PDF.' }
+  } finally {
+    setTimeout(() => {
+      toast.value.show = false
+    }, 3000)
+  }
 }
 </script>
 
@@ -231,6 +259,20 @@ function exportToPdf() {
 .filters-card {
   padding: var(--space-5);
   margin-bottom: var(--space-5);
+}
+
+.state-card {
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  margin-bottom: var(--space-5);
+}
+
+.state-card--error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
 .filter-grid {

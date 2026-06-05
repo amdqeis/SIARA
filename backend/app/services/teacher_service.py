@@ -89,18 +89,37 @@ class TeacherService(BaseService):
             teacher_id,
             options=[
                 selectinload(Teacher.user),
-                selectinload(Teacher.homeroom_of_classes),
+                selectinload(Teacher.homeroom_of_classes).selectinload(
+                    SchoolClass.academic_year
+                ),
+                selectinload(Teacher.homeroom_of_classes).selectinload(
+                    SchoolClass.students
+                ),
                 selectinload(Teacher.teaching_assignments).selectinload(
                     TeachingAssignment.subject
                 ),
                 selectinload(Teacher.teaching_assignments).selectinload(
                     TeachingAssignment.school_class
                 ),
+                selectinload(Teacher.teaching_assignments).selectinload(
+                    TeachingAssignment.academic_year
+                ),
+                selectinload(Teacher.teaching_assignments).selectinload(
+                    TeachingAssignment.school_class
+                ).selectinload(SchoolClass.students),
             ],
         )
         if teacher is None or teacher.deleted_at is not None:
             raise NotFoundError("Guru tidak ditemukan.")
         return self._serialize_teacher(teacher, include_detail=True)
+
+    async def get_my_profile(self, current_user: CurrentUser) -> dict[str, Any]:
+        """Get logged in teacher profile"""
+        from app.services.user_service import UserService
+
+        user_service = UserService(self.session)
+        teacher = await user_service._teacher_for_user(current_user.id)
+        return await self.get_teacher_detail(teacher.id)
 
     async def create_teacher(
         self,
@@ -248,12 +267,35 @@ class TeacherService(BaseService):
             data["is_active"] = teacher.user.is_active
 
         if include_detail:
-            data["homeroom_classes"] = [row_to_dict(row) for row in teacher.homeroom_of_classes]
+            data["homeroom_classes"] = [
+                row_to_dict(row)
+                | {
+                    "academic_year_name": getattr(
+                        getattr(row, "academic_year", None), "name", None
+                    ),
+                    "total_students": len(row.students) if getattr(row, "students", None) is not None else 0,
+                }
+                for row in teacher.homeroom_of_classes
+            ]
             data["teaching_assignments"] = [
                 row_to_dict(row)
                 | {
                     "subject": row_to_dict(row.subject) if row.subject else None,
                     "class": row_to_dict(row.school_class) if row.school_class else None,
+                    "academic_year": row_to_dict(row.academic_year)
+                    if row.academic_year
+                    else None,
+                    "subject_name": getattr(row.subject, "name", None),
+                    "subject_code": getattr(row.subject, "code", None),
+                    "class_name": getattr(row.school_class, "name", None),
+                    "academic_year_name": getattr(row.academic_year, "name", None),
+                    "is_homeroom": bool(
+                        row.school_class
+                        and row.school_class.homeroom_teacher_id == teacher.id
+                    ),
+                    "total_students": len(row.school_class.students)
+                    if getattr(row.school_class, "students", None) is not None
+                    else 0,
                 }
                 for row in teacher.teaching_assignments
             ]

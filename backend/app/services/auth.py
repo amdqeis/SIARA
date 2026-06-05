@@ -6,7 +6,7 @@ from jwt import ExpiredSignatureError, InvalidTokenError
 from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import UnauthorizedError
-from app.core.security import create_access_token, decode_access_token, verify_password
+from app.core.security import create_access_token, decode_access_token, hash_password, verify_password
 from app.models.revoked_tokens import RevokedToken
 from app.repositories.auth import AuthRepository
 from app.schemas.auth import AuthenticatedUser, TokenResponse
@@ -18,10 +18,23 @@ class AuthService:
 
     async def login(self, email: str, password: str) -> TokenResponse:
         user = await self.repository.get_user_by_email(email)
-        if user is None or not verify_password(password, user.password_hash):
+        if user is None:
             raise UnauthorizedError("Email atau password tidak valid.")
         if not user.is_active:
             raise UnauthorizedError("User tidak aktif.")
+
+        password_matches = verify_password(password, user.password_hash)
+        legacy_plaintext_password = (
+            not password_matches
+            and not user.password_hash.startswith("$2")
+            and password == user.password_hash
+        )
+        if not password_matches and not legacy_plaintext_password:
+            raise UnauthorizedError("Email atau password tidak valid.")
+
+        if legacy_plaintext_password:
+            user.password_hash = hash_password(password)
+            await self.repository.session.commit()
 
         token = create_access_token(str(user.id), extra_claims={"role": user.role.value})
         return TokenResponse(access_token=token)

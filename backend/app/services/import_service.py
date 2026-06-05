@@ -587,7 +587,7 @@ class ImportService(BaseService):
             {
                 "name": row["name"].strip(),
                 "email": email,
-                "password": row["password"],
+                "password": str(row["password"]).strip(),
                 "nip": nip,
                 "wali_kelas_id": homeroom_class.id if homeroom_class is not None else None,
                 "assignments": assignments,
@@ -667,7 +667,7 @@ class ImportService(BaseService):
             {
                 "name": row["name"].strip(),
                 "email": email,
-                "password": row["password"],
+                "password": str(row["password"]).strip(),
                 "nis": nis,
                 "class_id": school_class.id,
             },
@@ -1008,7 +1008,15 @@ class ImportService(BaseService):
                 elif inline_node is not None and inline_node.text:
                     value = inline_node.text
                 elif value_node is not None and value_node.text:
-                    value = value_node.text
+                    # Numeric cells: normalize "123123.0" → "123123"
+                    raw = value_node.text
+                    try:
+                        f = float(raw)
+                        if f.is_integer():
+                            raw = str(int(f))
+                    except (ValueError, OverflowError):
+                        pass
+                    value = raw
 
                 values.append(value)
             if values:

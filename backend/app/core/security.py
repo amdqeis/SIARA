@@ -11,8 +11,26 @@ from app.core.config import get_settings
 
 PASSWORD_ROUNDS = 10
 
+def _normalize_excel_password(raw_password: Any) -> str:
+    """Mengubah password dari Excel menjadi string yang benar, menghilangkan .0 jika ada."""
+    if raw_password is None:
+        return ""
+    # Jika terbaca sebagai float (misal: 123123.0), ubah ke int dulu agar .0 hilang
+    if isinstance(raw_password, float) and raw_password.is_integer():
+        return str(int(raw_password))
+    # Jika string yang berbentuk float integer (misal: "123123.0"), normalize juga
+    s = str(raw_password).strip()
+    try:
+        f = float(s)
+        if f.is_integer() and "." in s:
+            return str(int(f))
+    except (ValueError, OverflowError):
+        pass
+    return s
+
 
 def hash_password(password: str) -> str:
+    password = _normalize_excel_password(password)
     return bcrypt.hashpw(
         password.encode("utf-8"),
         bcrypt.gensalt(rounds=PASSWORD_ROUNDS),

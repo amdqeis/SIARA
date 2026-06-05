@@ -33,3 +33,30 @@
   - `backend uv run ruff check .` berhasil.
   - `backend uv run pytest -q` berhasil dengan `104 passed, 11 skipped`.
   - Smoke internal ASGI membuktikan `GET /api/admin/classes?page=1&page_size=100` -> `200`, sedangkan `page_size=200` -> `422`.
+
+## 2026-06-05 - Login password import lama
+
+- Hasil cek import user Excel: alur import terbaru memang melakukan hash bcrypt untuk password, jadi data baru seharusnya aman.
+- Kemungkinan penyebab akun yang sudah terlanjur di-import sebelum fix adalah `password_hash` plaintext lama, sehingga login gagal walaupun password yang diketik benar.
+- `AuthService.login()` sekarang punya fallback kompatibilitas untuk password plaintext lama: jika cocok, password di-upgrade otomatis ke bcrypt saat login berhasil.
+- Validasi yang dijalankan:
+  - `backend uv run pytest -q tests/test_school_user_import_service.py` berhasil.
+  - `backend uv run pytest -q tests/test_security.py tests/test_route_contracts.py -q` berhasil.
+  - `backend uv run pytest -q` berhasil dengan `105 passed, 11 skipped`.
+  - `backend uv run ruff check .` berhasil.
+
+## 2026-06-05 - Integrasi penuh halaman guru
+
+- Dashboard guru diselaraskan dengan backend produksi: `GET /api/teacher/dashboard` sekarang mengembalikan `stats`, daftar kelas ajar, ringkasan wali kelas multi-kelas, aktivitas terbaru, dan `chart_data`.
+- Ditambahkan endpoint profil guru `GET /api/teacher/profile` untuk menggantikan field dummy di halaman profil.
+- Halaman guru yang sebelumnya placeholder sekarang memakai aksi nyata:
+  - histori chat mengekspor PDF melalui `POST /api/exports/chat-history/pdf` lalu unduh file export,
+  - modul mengunduh file nyata melalui `GET /api/files/modules/{id}/download`.
+- `ChatHistoryService` dilengkapi helper export supaya route export histori chat benar-benar bisa mengambil data lintas halaman sesuai role.
+- Contract test backend ditambah untuk dashboard guru, profil guru, export histori chat, dan download file modul.
+- Validasi akhir:
+  - `frontend npm run build` berhasil.
+  - `backend uv run ruff check .` berhasil.
+  - `backend uv run pytest -q` berhasil dengan `109 passed, 11 skipped`.
+  - `GET http://127.0.0.1:8000/health` mengembalikan `200 OK`.
+  - `GET http://127.0.0.1:8000/api/health` mengembalikan `200 OK`.

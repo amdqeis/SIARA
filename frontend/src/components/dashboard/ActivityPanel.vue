@@ -4,7 +4,11 @@
       <h4>Aktivitas Terbaru</h4>
     </div>
     <div class="activity-list">
+      <div v-if="activities.length === 0" class="activity-empty">
+        Belum ada aktivitas terbaru.
+      </div>
       <div
+        v-else
         v-for="activity in activities"
         :key="activity.id"
         class="activity-item"
@@ -57,6 +61,12 @@ defineEmits(['viewAll'])
 
 .activity-list {
   padding: var(--space-2) 0;
+}
+
+.activity-empty {
+  padding: var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
 }
 
 .activity-item {

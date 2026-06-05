@@ -110,6 +110,23 @@ def _read_sheet_rows(
     return rows
 
 
+def _normalize_numeric_cell(raw: str) -> str:
+    """Normalize numeric cell values from Excel.
+
+    Excel stores all numbers as floats, so a password like ``123123`` is
+    serialised in the XML as ``123123.0``.  This helper strips the spurious
+    ``.0`` suffix so that downstream code (hashing, NIS/NIP comparisons, etc.)
+    receives the value the user actually typed.
+    """
+    try:
+        f = float(raw)
+        if f.is_integer():
+            return str(int(f))
+    except (ValueError, OverflowError):
+        pass
+    return raw
+
+
 def _read_cell_value(cell: ElementTree.Element, shared_strings: list[str]) -> str:
     value_node = cell.find(f"{{{_WORKBOOK_NS}}}v")
     inline_node = cell.find(f"{{{_WORKBOOK_NS}}}is/{{{_WORKBOOK_NS}}}t")
@@ -122,7 +139,9 @@ def _read_cell_value(cell: ElementTree.Element, shared_strings: list[str]) -> st
     if inline_node is not None and inline_node.text:
         return inline_node.text
     if value_node is not None and value_node.text:
-        return value_node.text
+        # Numeric cells (no "t" attr or t="n") come as raw floats from Excel.
+        # Normalize "123123.0" → "123123" so passwords/NIS/NIP are correct.
+        return _normalize_numeric_cell(value_node.text)
     return ""
 
 

@@ -14,6 +14,9 @@
       </button>
     </div>
 
+    <div v-if="modulStore.loading" class="state-card">Memuat modul...</div>
+    <div v-else-if="modulStore.error" class="state-card state-card--error">{{ modulStore.error }}</div>
+
     <!-- Filters -->
     <div class="filters-bar" id="modul-filters">
       <FilterDropdown
@@ -43,7 +46,10 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="mod in modulStore.paginatedModules" :key="mod.id">
+            <tr v-if="modulStore.loading">
+              <td colspan="4" class="empty-state">Memuat data...</td>
+            </tr>
+            <tr v-else v-for="mod in modulStore.paginatedModules" :key="mod.id">
               <td>
                 <div class="modul-name-cell">
                   <div class="modul-icon">
@@ -59,7 +65,7 @@
               <td>{{ mod.class_name }}</td>
               <td>
                 <div class="action-buttons">
-                  <button class="btn-icon btn-ghost" title="Download" @click="downloadModule(mod)">
+                  <button class="btn-icon btn-ghost" title="Download" :disabled="modulStore.loading" @click="downloadModule(mod)">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                   </button>
                   <button class="btn-icon btn-ghost" title="Edit" @click="editModule(mod)">
@@ -71,7 +77,7 @@
                 </div>
               </td>
             </tr>
-            <tr v-if="modulStore.paginatedModules.length === 0">
+            <tr v-if="!modulStore.loading && modulStore.paginatedModules.length === 0">
               <td colspan="4" class="empty-state">
                 <div class="empty-content">
                   <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--color-gray-300)" stroke-width="1.5"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="16" y2="10"/></svg>
@@ -124,6 +130,7 @@ import PaginationBar from '@/components/shared/PaginationBar.vue'
 import FilterDropdown from '@/components/shared/FilterDropdown.vue'
 import ModulUploadModal from '@/components/modul/ModulUploadModal.vue'
 import ModulDeleteModal from '@/components/modul/ModulDeleteModal.vue'
+import { downloadTeacherModuleFile } from '@/api/modules'
 
 const modulStore = useModulStore()
 
@@ -186,8 +193,21 @@ async function handleDelete() {
   deletingModule.value = null
 }
 
-function downloadModule(mod) {
-  showToast(`Mengunduh "${mod.title}"...`, 'info')
+async function downloadModule(mod) {
+  try {
+    const blob = await downloadTeacherModuleFile(mod.id)
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = mod.original_filename || mod.stored_filename || `${mod.title}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.URL.revokeObjectURL(url)
+    showToast(`Modul "${mod.title}" berhasil diunduh.`, 'success')
+  } catch (error) {
+    showToast(error.message || 'Gagal mengunduh modul', 'error')
+  }
 }
 
 function showToast(message, type = 'success') {
@@ -229,6 +249,20 @@ function showToast(message, type = 'success') {
   gap: var(--space-3);
   margin-bottom: var(--space-5);
   flex-wrap: wrap;
+}
+
+.state-card {
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  margin-bottom: var(--space-5);
+}
+
+.state-card--error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
 /* Table Card */
