@@ -1,1 +1,12 @@
+# Antigravity IDE - Agent configuration (local only, do not push)
 .agents/
+
+# Antigravity IDE - Local skill files (installed per-developer, do not push)
+# Re-install with: npx uipro-cli init --ai antigravity
+.agent/
+
+# Graphify - Knowledge graph output (generated locally, do not push)
+graphify-out/
+
+# Graphify - Source files to be added to graph (raw inputs)
+raw/

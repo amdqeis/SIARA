@@ -12,7 +12,7 @@
         </svg>
       </div>
       <div class="logo-text">
-        <span class="logo-title">Educator AI</span>
+        <span class="logo-title">Learning Arrafi</span>
         <span class="logo-subtitle">School Administration</span>
       </div>
     </div>

@@ -40,3 +40,10 @@ export async function getChatLimit() {
   const res = await apiClient.get('/student/chat-limit')
   return res.data
 }
+
+// ─── Delete Session ───
+
+export async function deleteChatSession(id) {
+  const res = await apiClient.delete(`/student/chat-sessions/${id}`)
+  return res.data
+}

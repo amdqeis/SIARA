@@ -11,8 +11,8 @@ from app.core.exceptions import BadRequestError, UpstreamServiceError, UpstreamT
 logger = logging.getLogger(__name__)
 
 DEPRECATED_GEMINI_MODELS = {
-    "gemini-1.5-flash": "gemini-2.5-flash",
-    "gemini-3.1-flash": "gemini-2.5-flash",
+    "gemini-1.5-flash": "gemini-3.5-flash",
+    "gemini-3.1-flash": "gemini-3.5-flash",
 }
 
 # ── Maximum context sent to AI (token efficiency) ──

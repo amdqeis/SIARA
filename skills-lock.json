@@ -48,6 +48,13 @@
       "sourceType": "github",
       "skillPath": "skills/fastapi-design/SKILL.md",
       "computedHash": "3e05cfe0d22005cd76126b0a7d67e1b33da8a08da99d863133a37abfd47365a0"
+    },
+    "ui-ux-pro-max": {
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "skillPath": ".agent/skills/ui-ux-pro-max/SKILL.md",
+      "installedVia": "npx uipro-cli init --ai antigravity",
+      "computedHash": "bf780c3091e4929e6fb3a6d17f6b7052d4aab9fad9b78510f73647b4ce59a68b"
     }
   }
 }

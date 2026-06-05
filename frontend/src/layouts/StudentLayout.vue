@@ -20,7 +20,7 @@
           <path d="M2 17L12 22L22 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
           <path d="M2 12L12 17L22 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
         </svg>
-        <span class="mobile-logo-name">Emerald AI</span>
+        <span class="mobile-logo-name">Learning Arrafi</span>
       </div>
       <div class="student-mobile-avatar">
         <span>{{ userInitials }}</span>
@@ -46,7 +46,7 @@
           </svg>
         </div>
         <div class="logo-text">
-          <span class="logo-name">Emerald AI</span>
+          <span class="logo-name">Learning Arrafi</span>
           <span class="logo-sub">Student Portal</span>
         </div>
       </div>
@@ -88,6 +88,70 @@
         </router-link>
       </nav>
 
+      <!-- Recent Chats History (Premium UI) -->
+      <div class="sidebar-history-section">
+        <span class="history-section-title">Riwayat Terbaru</span>
+        
+        <div v-if="historyLoading" class="history-loader">
+          <div class="shimmer-item" v-for="n in 3" :key="n"></div>
+        </div>
+        
+        <div v-else-if="recentHistory.length === 0" class="history-empty">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="empty-icon">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span>Belum ada percakapan</span>
+        </div>
+        
+        <div v-else class="history-items">
+          <div
+            v-for="item in sortedHistory"
+            :key="item.id"
+            class="history-item-wrapper"
+            :class="{ 'history-item-wrapper--active': Number(route.query.session) === item.id }"
+          >
+            <router-link
+              :to="{ path: '/siswa/chat', query: { session: item.id } }"
+              class="history-item-link"
+              @click="layoutStore.closeAll"
+              :title="item.title"
+            >
+              <span class="history-item-bubble-icon">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+              </span>
+              <span class="history-item-title-text">{{ item.title }}</span>
+            </router-link>
+
+            <!-- Actions: Pin & Delete -->
+            <div class="history-item-actions">
+              <button 
+                class="btn-history-action btn-pin"
+                :class="{ 'btn-pin--active': isPinned(item.id) }"
+                @click.stop="togglePinSession(item.id)"
+                :title="isPinned(item.id) ? 'Lepas Pin' : 'Sematkan Chat'"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="17" x2="12" y2="22"></line>
+                  <path d="M5 17h14v-1.76a2 2 0 0 0-.44-1.24l-2.78-3.58A2 2 0 0 1 15 9.18V5a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4.18a2 2 0 0 1-.78 1.24l-2.78 3.58A2 2 0 0 0 5 15.24z"></path>
+                </svg>
+              </button>
+              <button 
+                class="btn-history-action btn-delete"
+                @click.stop="confirmDeleteSession(item.id)"
+                title="Hapus Chat"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- User Profile -->
       <div class="sidebar-user">
         <div class="user-avatar">
@@ -109,23 +173,192 @@
 
     <!-- Main Content -->
     <main class="main-content">
-      <router-view />
+      <router-view v-slot="{ Component, route }">
+        <Transition name="page-fade" mode="out-in">
+          <component :is="Component" :key="route.path" />
+        </Transition>
+      </router-view>
     </main>
+
+    <!-- Custom Elegant Confirm Delete Modal -->
+    <Transition name="confirm-fade">
+      <div v-if="deleteModal.isOpen" class="modal-overlay" @click="closeDeleteModal">
+        <div class="modal confirm-modal" @click.stop>
+          <div class="modal-header confirm-modal-header">
+            <h3>Hapus Percakapan</h3>
+            <button class="btn-close" @click="closeDeleteModal" aria-label="Close">
+              <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <div class="modal-body confirm-modal-body">
+            <div class="warning-icon-wrapper">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+            </div>
+            <div class="confirm-modal-text-content">
+              <p class="modal-confirm-text">Apakah Anda yakin ingin menghapus riwayat percakapan ini?</p>
+              <p v-if="deleteModal.sessionTitle" class="modal-session-title">"{{ deleteModal.sessionTitle }}"</p>
+              <p class="modal-confirm-subtext">Tindakan ini bersifat permanen dan tidak dapat dibatalkan.</p>
+            </div>
+          </div>
+          <div class="modal-footer confirm-modal-footer">
+            <button class="btn btn-outline btn-sm" @click="closeDeleteModal" :disabled="deleteModal.loading">
+              Batal
+            </button>
+            <button class="btn btn-danger btn-sm btn-delete-confirm" @click="executeDeleteSession" :disabled="deleteModal.loading">
+              <span v-if="deleteModal.loading" class="spinner-small"></span>
+              {{ deleteModal.loading ? 'Menghapus...' : 'Hapus' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useLayoutStore } from '@/stores/layout'
 import { useAuthStore } from '@/stores/auth'
+import { listStudentChatHistory } from '@/api/chatHistory'
+import { deleteChatSession } from '@/api/chat'
 
 const router = useRouter()
+const route = useRoute()
 const layoutStore = useLayoutStore()
 const authStore = useAuthStore()
 
 const user = computed(() => authStore.user || {})
 const userInitials = computed(() => authStore.userInitials)
+
+const recentHistory = ref([])
+const historyLoading = ref(false)
+const pinnedSessions = ref([])
+
+const deleteModal = ref({
+  isOpen: false,
+  sessionId: null,
+  sessionTitle: '',
+  loading: false
+})
+
+function loadPinnedSessions() {
+  const data = localStorage.getItem('pinned_chat_sessions')
+  pinnedSessions.value = data ? JSON.parse(data) : []
+}
+
+function togglePinSession(id) {
+  const idx = pinnedSessions.value.indexOf(id)
+  if (idx > -1) {
+    pinnedSessions.value.splice(idx, 1)
+  } else {
+    pinnedSessions.value.push(id)
+  }
+  localStorage.setItem('pinned_chat_sessions', JSON.stringify(pinnedSessions.value))
+}
+
+function isPinned(id) {
+  return pinnedSessions.value.includes(id)
+}
+
+const sortedHistory = computed(() => {
+  return [...recentHistory.value].sort((a, b) => {
+    const aPinned = isPinned(a.id)
+    const bPinned = isPinned(b.id)
+    if (aPinned && !bPinned) return -1
+    if (!aPinned && bPinned) return 1
+    return 0
+  })
+})
+
+async function fetchRecentHistory() {
+  if (!authStore.isAuthenticated) return
+  historyLoading.value = true
+  try {
+    const res = await listStudentChatHistory({ page: 1, page_size: 5 }).catch(() => ({ items: [] }))
+    recentHistory.value = (res.items || []).map(item => ({
+      id: item.id,
+      title: item.title || 'Sesi Chat Baru',
+      subject: item.subject_name,
+    }))
+  } catch (err) {
+    console.error('Failed to fetch sidebar chat history:', err)
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+function confirmDeleteSession(id) {
+  const session = recentHistory.value.find(item => item.id === id)
+  deleteModal.value = {
+    isOpen: true,
+    sessionId: id,
+    sessionTitle: session ? session.title : 'Sesi Chat Baru',
+    loading: false
+  }
+}
+
+function closeDeleteModal() {
+  deleteModal.value.isOpen = false
+}
+
+async function executeDeleteSession() {
+  if (!deleteModal.value.sessionId) return
+  deleteModal.value.loading = true
+  const id = deleteModal.value.sessionId
+  try {
+    await deleteChatSession(id)
+    
+    // If active session, redirect to chat home
+    if (Number(route.query.session) === id) {
+      router.push({ path: '/siswa/chat' })
+    }
+    
+    // Refresh local list
+    await fetchRecentHistory()
+    
+    // Remove from pins
+    const pinIdx = pinnedSessions.value.indexOf(id)
+    if (pinIdx > -1) {
+      pinnedSessions.value.splice(pinIdx, 1)
+      localStorage.setItem('pinned_chat_sessions', JSON.stringify(pinnedSessions.value))
+    }
+
+    // Notify other components
+    window.dispatchEvent(new CustomEvent('chat-session-updated'))
+    closeDeleteModal()
+  } catch (err) {
+    console.error('Failed to delete session:', err)
+    alert('Gagal menghapus percakapan.')
+  } finally {
+    deleteModal.value.loading = false
+  }
+}
+
+onMounted(() => {
+  fetchRecentHistory()
+  loadPinnedSessions()
+  window.addEventListener('chat-session-updated', fetchRecentHistory)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('chat-session-updated', fetchRecentHistory)
+})
+
+// Refetch when session changes (e.g. user starts new chat or changes session)
+watch(
+  () => route.query.session,
+  () => {
+    fetchRecentHistory()
+  }
+)
 
 async function handleLogout() {
   await authStore.logout()
@@ -154,7 +387,8 @@ async function handleLogout() {
   flex-direction: column;
   gap: 0;
   padding: 20px 16px;
-  overflow-y: auto;
+  height: 100%;
+  overflow: hidden;
 }
 
 /* Logo */
@@ -227,7 +461,6 @@ async function handleLogout() {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  flex: 1;
 }
 
 .nav-item {
@@ -318,6 +551,42 @@ async function handleLogout() {
 .btn-logout:hover {
   color: #e11d48;
   background: #fff1f2;
+}
+
+/* ============================
+   Page Transition (Fade In)
+   ============================ */
+.page-fade-enter-active {
+  transition: opacity 0.28s cubic-bezier(0.25, 0.8, 0.25, 1),
+              transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1);
+  will-change: opacity, transform;
+}
+
+.page-fade-leave-active {
+  transition: opacity 0.18s cubic-bezier(0.25, 0.8, 0.25, 1),
+              transform 0.18s cubic-bezier(0.25, 0.8, 0.25, 1);
+  will-change: opacity, transform;
+}
+
+.page-fade-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.page-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-fade-enter-active,
+  .page-fade-leave-active {
+    transition: opacity 0.1s ease;
+  }
+  .page-fade-enter-from,
+  .page-fade-leave-to {
+    transform: none;
+  }
 }
 
 /* ============================
@@ -434,5 +703,329 @@ async function handleLogout() {
   .main-content {
     padding-top: 56px;
   }
+}
+
+/* ============================
+   Sidebar History Section
+   ============================ */
+.sidebar-history-section {
+  flex: 1;
+  overflow-y: auto;
+  margin: 16px -8px;
+  padding: 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Custom scrollbar for history */
+.sidebar-history-section::-webkit-scrollbar {
+  width: 4px;
+}
+.sidebar-history-section::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-history-section::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: var(--radius-full);
+}
+.sidebar-history-section::-webkit-scrollbar-thumb:hover {
+  background: var(--primary-muted);
+}
+
+.history-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 6px 10px;
+  margin-bottom: 4px;
+}
+
+.history-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.history-item-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  transition: background var(--transition);
+}
+
+.history-item-wrapper:hover {
+  background: var(--border-light);
+}
+
+.history-item-wrapper--active {
+  background: var(--primary-light) !important;
+}
+
+.history-item-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  transition: color var(--transition);
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.history-item-link:hover {
+  color: var(--text-primary);
+}
+
+.history-item-link--active {
+  color: var(--primary) !important;
+  font-weight: 600;
+}
+
+.history-item-bubble-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.history-item-link--active .history-item-bubble-icon {
+  color: var(--primary);
+}
+
+.history-item-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+/* Actions: Pin & Delete */
+.history-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.history-item-wrapper:hover .history-item-actions {
+  opacity: 1;
+}
+
+.history-item-wrapper:has(.btn-pin--active) .history-item-actions {
+  opacity: 1;
+}
+
+.btn-history-action {
+  background: transparent;
+  color: var(--text-muted);
+  border: none;
+  padding: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition);
+}
+
+.btn-history-action:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text-primary);
+}
+
+.btn-delete:hover {
+  color: #ef4444;
+  background: #fee2e2;
+}
+
+.btn-pin--active {
+  color: var(--primary);
+}
+
+.btn-pin--active:hover {
+  color: #d97706;
+  background: #fef3c7;
+}
+
+/* Empty State & Loader */
+.history-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.empty-icon {
+  opacity: 0.6;
+  color: var(--text-muted);
+}
+
+.history-loader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+
+.shimmer-item {
+  height: 28px;
+  background: linear-gradient(90deg, var(--border-light) 25%, var(--bg) 50%, var(--border-light) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: var(--radius-sm);
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Custom Confirm Modal styling */
+.confirm-modal {
+  max-width: 440px;
+  overflow: hidden;
+}
+
+.confirm-modal-header {
+  padding: 16px 20px;
+}
+
+.confirm-modal-header h3 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.confirm-modal-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px;
+}
+
+.warning-icon-wrapper {
+  background: var(--color-error-light);
+  color: var(--color-error);
+  padding: 10px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.confirm-modal-text-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.modal-confirm-text {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.modal-session-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-style: italic;
+  background: var(--color-gray-50);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border-left: 3px solid var(--color-error);
+  margin: 2px 0;
+  word-break: break-all;
+}
+
+.modal-confirm-subtext {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.confirm-modal-footer {
+  padding: 12px 20px;
+  background: var(--color-gray-50);
+  gap: 10px;
+}
+
+.btn-close {
+  background: transparent;
+  color: var(--text-muted);
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-fast);
+}
+
+.btn-close:hover {
+  background: var(--color-gray-100);
+  color: var(--text-primary);
+}
+
+.spinner-small {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+/* Custom Confirm Modal Transitions */
+.confirm-fade-enter-active,
+.confirm-fade-leave-active {
+  transition: opacity 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.confirm-fade-enter-from,
+.confirm-fade-leave-to {
+  opacity: 0;
+}
+
+.confirm-fade-enter-active .confirm-modal {
+  transition: transform 0.25s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.25s ease;
+  will-change: transform, opacity;
+}
+
+.confirm-fade-leave-active .confirm-modal {
+  transition: transform 0.2s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.2s ease;
+  will-change: transform, opacity;
+}
+
+.confirm-fade-enter-from .confirm-modal {
+  opacity: 0;
+  transform: scale(0.96) translateY(12px);
+}
+
+.confirm-fade-leave-to .confirm-modal {
+  opacity: 0;
+  transform: scale(0.96) translateY(12px);
 }
 </style>
