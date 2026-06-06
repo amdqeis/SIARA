@@ -99,6 +99,12 @@ class ModuleSession:
             return self.get_results.pop(0)
         return None
 
+    async def scalar(self, statement: Any) -> Any:
+        self.get_calls.append((LearningModule, 0, {}))
+        if self.get_results:
+            return self.get_results.pop(0)
+        return None
+
     async def execute(self, statement) -> None:  # type: ignore[no-untyped-def]
         self.execute_calls.append(statement)
 
@@ -583,3 +589,44 @@ async def test_teacher_profile_loads_with_eager_query(
     assert result["name"] == "Bu Guru"
     assert result["homeroom_classes"][0]["academic_year_name"] == "2025/2026"
     assert result["teaching_assignments"][0]["subject_name"] == "IPA"
+
+
+@pytest.mark.anyio
+async def test_create_chat_message_updates_session_title(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat_session = ChatSession(
+        id=7,
+        student_id=11,
+        class_id=3,
+        subject_id=5,
+        academic_year_id=1,
+        title="Sesi Chat Baru",
+    )
+    session = DummyChatSession(chat_session)
+    service = ChatService(session)  # type: ignore[arg-type]
+
+    async def fake_student_for_user(self: UserService, user_id: int) -> Any:
+        return type("StudentRow", (), {"id": 11})()
+
+    async def fake_consume_chat_limit(student_id: int) -> None:
+        pass
+
+    async def fake_retrieve_context(class_id: int, subject_id: int, query: str) -> list[str]:
+        return ["Konteks"]
+
+    async def fake_generate_ai_answer(question: str, contexts: list[str]) -> tuple[str, int]:
+        return "Jawaban", 5
+
+    monkeypatch.setattr(UserService, "_student_for_user", fake_student_for_user)
+    monkeypatch.setattr(service, "_consume_chat_limit", fake_consume_chat_limit)
+    monkeypatch.setattr(service, "_retrieve_context", fake_retrieve_context)
+    monkeypatch.setattr(service, "_generate_ai_answer", fake_generate_ai_answer)
+
+    await service.create_chat_message(
+        CurrentUser(id=42, name="Siswa", email="siswa@example.com", role=UserRole.STUDENT),
+        chat_session.id,
+        "Bagaimana cara memfaktorkan persamaan kuadrat?",
+    )
+
+    assert chat_session.title == "Bagaimana cara memfaktorkan..."
