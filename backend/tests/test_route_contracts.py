@@ -594,7 +594,7 @@ async def test_teacher_module_upload_accepts_real_pdf_payload() -> None:
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
     app.dependency_overrides[get_module_service] = lambda: stub
 
-    real_pdf = Path("backend/tests/buku siswa ipa semester 2_compressed.pdf")
+    real_pdf = Path(__file__).parent / "buku siswa ipa semester 2_compressed.pdf"
     payload = {
         "payload": (
             None,

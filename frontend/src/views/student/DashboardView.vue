@@ -166,14 +166,14 @@ const student = computed(() => {
 })
 
 const chatLimit = ref({
-  remaining: 10,
-  total: 10
+  remaining: 0,
+  total: 0
 })
 
 const gaugeCircumference = computed(() => 2 * Math.PI * 24)
 const gaugeDashOffset = computed(() => {
   const remaining = chatLimit.value.remaining ?? 0
-  const total = chatLimit.value.total ?? 10
+  const total = chatLimit.value.total ?? 0
   const pct = total > 0 ? remaining / total : 0
   return gaugeCircumference.value * (1 - pct)
 })
@@ -187,14 +187,16 @@ onMounted(async () => {
   loading.value = true
   try {
     const [limitData, subjectsData, historyData] = await Promise.all([
-      getChatLimit().catch(() => ({ remaining: 10, limit_count: 10 })),
+      getChatLimit().catch(() => null),
       listStudentSubjects().catch(() => []),
       listStudentChatHistory({ page: 1, page_size: 5 }).catch(() => ({ items: [] }))
     ])
     
-    chatLimit.value = {
-      remaining: limitData.remaining ?? 10,
-      total: limitData.limit_count ?? 10
+    if (limitData) {
+      chatLimit.value = {
+        remaining: limitData.remaining ?? 0,
+        total: limitData.limit_count ?? 0
+      }
     }
     
     const icons = ['∑', '🌿', '📜', '⚗️', '⚛️', '🧭']

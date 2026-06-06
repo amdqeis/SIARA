@@ -198,12 +198,12 @@ const currentDate = new Date().toLocaleDateString('id-ID', {
   day: 'numeric'
 })
 
-const chatLimit = ref({ remaining: 10, total: 10 })
+const chatLimit = ref({ remaining: 0, total: 0 })
 
 const quotaCircumference = computed(() => 2 * Math.PI * 32)
 const quotaDashOffset = computed(() => {
   const remaining = chatLimit.value.remaining ?? 0
-  const total = chatLimit.value.total ?? 10
+  const total = chatLimit.value.total ?? 0
   const pct = total > 0 ? remaining / total : 0
   return quotaCircumference.value * (1 - pct)
 })
@@ -250,12 +250,14 @@ onMounted(async () => {
     // 1. Fetch subjects and limits
     const [subjectsData, limitData] = await Promise.all([
       listStudentSubjects().catch(() => []),
-      getChatLimit().catch(() => ({ remaining: 10, limit_count: 10 }))
+      getChatLimit().catch(() => null)
     ])
     subjects.value = subjectsData
-    chatLimit.value = {
-      remaining: limitData.remaining ?? 10,
-      total: limitData.limit_count ?? 10
+    if (limitData) {
+      chatLimit.value = {
+        remaining: limitData.remaining ?? 0,
+        total: limitData.limit_count ?? 0
+      }
     }
 
     // 2. Determine subject & session
@@ -355,10 +357,12 @@ async function sendMessage() {
     window.dispatchEvent(new CustomEvent('chat-session-updated'))
 
     // Refresh limits
-    const limitData = await getChatLimit()
-    chatLimit.value = {
-      remaining: limitData.remaining ?? 10,
-      total: limitData.limit_count ?? 10
+    const limitData = await getChatLimit().catch(() => null)
+    if (limitData) {
+      chatLimit.value = {
+        remaining: limitData.remaining ?? 0,
+        total: limitData.limit_count ?? 0
+      }
     }
   } catch (err) {
     console.error(err)

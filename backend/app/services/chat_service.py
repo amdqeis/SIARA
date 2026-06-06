@@ -152,6 +152,14 @@ class ChatService(BaseService):
         if chat_session is None or chat_session.student_id != student.id:
             raise NotFoundError("Sesi chat tidak ditemukan.")
 
+        # Update title if it is still the default 'Sesi Chat Baru' or empty
+        if chat_session.title == "Sesi Chat Baru" or not chat_session.title:
+            title_text = normalized_message.strip()
+            if len(title_text) > 30:
+                chat_session.title = title_text[:27] + "..."
+            else:
+                chat_session.title = title_text
+
         # Check moderation
         moderation_service = ModerationService(self.session)
         if normalized_message:
