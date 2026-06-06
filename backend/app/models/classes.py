@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+from app.db.mixins import IntegerPrimaryKeyMixin, SoftDeleteMixin, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.models.academic_years import AcademicYear
+    from app.models.chat import ChatSession
+    from app.models.class_migrations import ClassMigration
+    from app.models.modules import LearningModule
+    from app.models.students import Student
+    from app.models.subjects import ClassSubject
+    from app.models.teachers import Teacher
+    from app.models.teaching_assignments import TeachingAssignment
+
+
+class SchoolClass(IntegerPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
+    __tablename__ = "classes"
+
+    name: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    grade_level: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    homeroom_teacher_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("teachers.id"),
+    )
+    academic_year_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("academic_years.id"),
+        nullable=False,
+        index=True,
+    )
+    homeroom_teacher: Mapped[Teacher | None] = relationship(
+        "Teacher",
+        back_populates="homeroom_of_classes",
+        foreign_keys=[homeroom_teacher_id],
+    )
+    academic_year: Mapped[AcademicYear] = relationship("AcademicYear", back_populates="classes")
+    students: Mapped[list[Student]] = relationship("Student", back_populates="school_class")
+    modules: Mapped[list[LearningModule]] = relationship(
+        "LearningModule",
+        back_populates="school_class",
+    )
+    teaching_assignments: Mapped[list[TeachingAssignment]] = relationship(
+        "TeachingAssignment",
+        back_populates="school_class",
+    )
+    chat_sessions: Mapped[list[ChatSession]] = relationship(
+        "ChatSession",
+        back_populates="school_class",
+    )
+    migrations_from: Mapped[list[ClassMigration]] = relationship(
+        "ClassMigration",
+        back_populates="from_class",
+        foreign_keys="ClassMigration.from_class_id",
+    )
+    migrations_to: Mapped[list[ClassMigration]] = relationship(
+        "ClassMigration",
+        back_populates="to_class",
+        foreign_keys="ClassMigration.to_class_id",
+    )
+    class_subjects: Mapped[list[ClassSubject]] = relationship(
+        "ClassSubject",
+        back_populates="school_class",
+    )
