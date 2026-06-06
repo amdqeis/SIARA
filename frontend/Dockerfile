@@ -1,32 +1,21 @@
-# Stage 1: Build
-FROM node:20-alpine AS build
-
-# Set working directory
+# Stage 1: Dependencies
+FROM node:20-alpine AS deps
 WORKDIR /app
-
-# Copy package.json dan lock file
 COPY package*.json ./
-
-# Install dependencies
 RUN npm install
 
-# Copy semua source code
+# Stage 2: Build
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-
-# Build Vue untuk production
 RUN npm run build
 
-# Stage 2: Serve with Nginx
-FROM nginx:alpine
-
-# Copy hasil build dari stage sebelumnya ke Nginx html folder
-COPY --from=build /app/dist /usr/share/nginx/html
-
-# Copy custom Nginx config jika ada
-# COPY nginx.conf /etc/nginx/conf.d/default.conf
-
-# Expose port 80
-EXPOSE 80
-
-# Jalankan Nginx
-CMD ["nginx", "-g", "daemon off;"]
+# Stage 3: Runner
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+RUN npm install -g serve
+COPY --from=builder /app/dist ./dist
+EXPOSE 3000
+CMD ["serve", "-s", "dist", "-l", "3000"]

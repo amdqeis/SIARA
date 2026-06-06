@@ -1,28 +1,24 @@
-# Base image
-FROM python:3.11-slim
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
-# Set working directory
 WORKDIR /app
 
-# Nonaktifkan bytecode dan buffering
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    PATH="/app/.venv/bin:$PATH"
 
-# Copy lock file dan pyproject.toml / uv.lock
-COPY pyproject.toml uv.lock* ./
+COPY pyproject.toml uv.lock ./
 
-# Install pip-tools atau poetry jika dibutuhkan
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir poetry
+RUN uv sync --frozen --no-dev --no-install-project
 
-# Install dependencies dari lock file
-RUN poetry install --no-root --only main
+COPY alembic.ini ./
+COPY alembic ./alembic
+COPY app ./app
+COPY main.py ./main.py
 
-# Copy source code
-COPY . .
+RUN mkdir -p /app/storage/modules
 
-# Expose port FastAPI
 EXPOSE 8000
 
-# Jalankan uvicorn dengan 4 worker
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4", "--no-access-log"]
+CMD ["uv", "run", "--frozen", "--no-sync", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4", "--no-access-log"]
