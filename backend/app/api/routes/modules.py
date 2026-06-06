@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, UploadFile
+from pydantic import BaseModel, ValidationError
 
 from app.api.routes.deps import get_module_service
 from app.common.responses import SuccessResponse
@@ -23,6 +24,13 @@ ALLOWED_MODULE_EXTENSIONS = {".pdf", ".docx", ".pptx"}
 def _validate_module_upload_filename(filename: str | None) -> None:
     if (Path(filename or "").suffix.lower()) not in ALLOWED_MODULE_EXTENSIONS:
         raise BadRequestError("Upload modul hanya mendukung file PDF, DOCX, atau PPTX.")
+
+
+def _parse_module_payload(payload: str, model: type[BaseModel]) -> dict[str, object]:
+    try:
+        return model.model_validate(json.loads(payload)).model_dump()
+    except (json.JSONDecodeError, ValidationError) as exc:
+        raise BadRequestError("Payload modul tidak valid.") from exc
 
 
 @router.get("/teacher/modules", response_model=SuccessResponse)
@@ -64,10 +72,10 @@ async def create_teacher_module(
     service: ModuleService = Depends(get_module_service),
 ) -> SuccessResponse:
     _validate_module_upload_filename(file.filename)
-    data = ModuleCreatePayload.model_validate(json.loads(payload))
+    data = _parse_module_payload(payload, ModuleCreatePayload)
     module = await service.create_module_for_teacher(
         current_user,
-        data.model_dump(),
+        data,
         filename=file.filename,
         content=await file.read(),
         content_type=file.content_type or "application/octet-stream",
@@ -99,11 +107,11 @@ async def update_teacher_module(
 ) -> SuccessResponse:
     if file is not None:
         _validate_module_upload_filename(file.filename)
-    data = ModuleUpdate.model_validate(json.loads(payload))
+    data = _parse_module_payload(payload, ModuleUpdate)
     module = await service.update_teacher_module(
         current_user,
         id,
-        data.model_dump(),
+        data,
         filename=file.filename if file is not None else None,
         content=await file.read() if file is not None else None,
         content_type=(file.content_type or "application/octet-stream") if file is not None else None,

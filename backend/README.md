@@ -15,6 +15,8 @@ cp .env.example .env
 uv run uvicorn main:app --reload
 ```
 
+Konfigurasi `.env` dibaca dari `backend/.env`, jadi backend tetap bisa dijalankan dari repo root maupun dari folder `backend` selama file itu ada.
+
 Endpoint aktif mencakup:
 
 - `GET /health`

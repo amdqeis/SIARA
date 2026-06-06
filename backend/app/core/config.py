@@ -43,7 +43,11 @@ class Settings(BaseSettings):
     admin_password: str | None = None
     admin_name: str = "Administrator"
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=Path(__file__).resolve().parents[2] / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     @field_validator("debug", mode="before")
     @classmethod

@@ -471,30 +471,32 @@ class ModuleService(BaseService):
 
     async def _require_module(self, module_id: int) -> LearningModule:
         """Get module atau raise error"""
-        module = await self.session.get(
-            LearningModule,
-            module_id,
-            options=[
+        stmt = (
+            select(LearningModule)
+            .options(
                 selectinload(LearningModule.teacher).selectinload(Teacher.user),
                 selectinload(LearningModule.school_class),
                 selectinload(LearningModule.subject),
-            ],
+            )
+            .where(LearningModule.id == module_id)
         )
+        module = await self.session.scalar(stmt)
         if module is None or module.deleted_at is not None:
             raise NotFoundError("Modul tidak ditemukan.")
         return module
 
     async def _reload_module_for_response(self, module_id: int) -> LearningModule:
         """Reload module dengan relasi yang sudah eager-loaded."""
-        module = await self.session.get(
-            LearningModule,
-            module_id,
-            options=[
+        stmt = (
+            select(LearningModule)
+            .options(
                 selectinload(LearningModule.teacher).selectinload(Teacher.user),
                 selectinload(LearningModule.school_class),
                 selectinload(LearningModule.subject),
-            ],
+            )
+            .where(LearningModule.id == module_id)
         )
+        module = await self.session.scalar(stmt)
         if module is None or module.deleted_at is not None:
             raise NotFoundError("Modul tidak ditemukan.")
         return module

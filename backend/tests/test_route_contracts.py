@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from io import BytesIO
+from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -521,6 +522,105 @@ def override_user(role: UserRole) -> CurrentUser:
         role=role,
         is_active=True,
     )
+
+
+@pytest.mark.anyio
+async def test_settings_load_backend_env_from_repo_root(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    get_settings.cache_clear()
+
+    settings = get_settings()
+    env_path = Path(__file__).resolve().parents[1] / ".env"
+    expected_database_url = next(
+        line.split("=", 1)[1].strip()
+        for line in env_path.read_text().splitlines()
+        if line.startswith("DATABASE_URL=")
+    )
+
+    assert settings.database_url == expected_database_url
+    assert settings.gemini_api_key is not None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("payload_value", "expected_fragment"),
+    [
+        ('{"title":"Modul IPA","description":"Bab 1","class_id":1', "Payload modul tidak valid."),
+        (
+            json.dumps(
+                {
+                    "title": "Modul IPA",
+                    "description": "Bab 1",
+                    "subject_id": 2,
+                }
+            ),
+            "Payload modul tidak valid.",
+        ),
+    ],
+)
+async def test_teacher_module_upload_rejects_invalid_payload(
+    payload_value: str,
+    expected_fragment: str,
+) -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
+    app.dependency_overrides[get_module_service] = lambda: stub
+
+    payload = {
+        "payload": (None, payload_value),
+        "file": ("modul.pdf", build_pdf_bytes("Isi modul IPA"), "application/pdf"),
+    }
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/teacher/modules", files=payload)
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 400
+    body = response.json()
+    assert body["success"] is False
+    assert body["error"]["code"] == "BAD_REQUEST"
+    assert expected_fragment in body["error"]["message"]
+
+
+@pytest.mark.anyio
+async def test_teacher_module_upload_accepts_real_pdf_payload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
+    app.dependency_overrides[get_module_service] = lambda: stub
+
+    real_pdf = Path("backend/tests/buku siswa ipa semester 2_compressed.pdf")
+    payload = {
+        "payload": (
+            None,
+            json.dumps(
+                {
+                    "title": "Modul IPA",
+                    "description": "Bab 1",
+                    "class_id": 1,
+                    "subject_id": 2,
+                }
+            ),
+        ),
+        "file": (real_pdf.name, real_pdf.read_bytes(), "application/pdf"),
+    }
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/teacher/modules", files=payload)
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["success"] is True
+    assert stub.calls["create_module_for_teacher"]["filename"] == real_pdf.name
+    assert body["data"]["mime_type"] == "application/pdf"
+    assert body["data"]["processing_status"] == "pending"
 
 
 @pytest.mark.anyio

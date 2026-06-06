@@ -34,7 +34,7 @@ class DummySession:
         return None
 
     async def scalar(self, statement) -> Any:
-        return self.scalar_result
+        return self.scalar_result if self.scalar_result is not None else self.get_result
 
     async def get(self, model: type, row_id: int, **kwargs: Any) -> Any:
         return self.get_result
