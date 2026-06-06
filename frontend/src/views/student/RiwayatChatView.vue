@@ -122,14 +122,15 @@
                 </svg>
                 Lihat
               </button>
-              <button class="btn-aksi-pdf" :id="`btn-pdf-${item.id}`" @click="exportPdf(item)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <button class="btn-aksi-pdf" :id="`btn-pdf-${item.id}`" @click="exportPdf(item)" :disabled="pdfExporting === item.id">
+                <span v-if="pdfExporting === item.id" class="spinner-small"></span>
+                <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
                   <polyline points="14 2 14 8 20 8"/>
                   <line x1="16" y1="13" x2="8" y2="13"/>
                   <line x1="16" y1="17" x2="8" y2="17"/>
                 </svg>
-                PDF
+                {{ pdfExporting === item.id ? 'Mengunduh...' : 'PDF' }}
               </button>
               <button class="btn-aksi-delete" :id="`btn-delete-${item.id}`" @click.stop="confirmDelete(item)">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -220,12 +221,13 @@
               </svg>
               Lihat
             </button>
-            <button class="btn-card-pdf" @click.stop="exportPdf(item)" :id="`btn-card-pdf-${item.id}`">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button class="btn-card-pdf" @click.stop="exportPdf(item)" :id="`btn-card-pdf-${item.id}`" :disabled="pdfExporting === item.id">
+              <span v-if="pdfExporting === item.id" class="spinner-small"></span>
+              <svg v-else width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
                 <polyline points="14 2 14 8 20 8"/>
               </svg>
-              PDF
+              {{ pdfExporting === item.id ? 'Mengunduh...' : 'PDF' }}
             </button>
             <button class="btn-card-delete" @click.stop="confirmDelete(item)" :id="`btn-card-delete-${item.id}`">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -333,7 +335,8 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useHistoriStore } from '@/stores/histori'
-import { listStudentSubjects, deleteChatSession } from '@/api/chat'
+import { listStudentSubjects, deleteChatSession, getChatSession } from '@/api/chat'
+import { generateChatPdf } from '@/utils/chatPdfExport'
 
 const router = useRouter()
 const historiStore = useHistoriStore()
@@ -344,6 +347,7 @@ const viewMode = ref('list')
 const showFilter = ref(false)
 const subjects = ref([])
 const subjectLoadError = ref('')
+const pdfExporting = ref(null)
 
 // Sync search query to store
 watch(searchQuery, (val) => {
@@ -430,8 +434,27 @@ function viewSession(item) {
   router.push({ path: '/siswa/chat', query: { session: item.id } })
 }
 
-function exportPdf(item) {
-  console.log('Exporting PDF:', item.id)
+async function exportPdf(item) {
+  if (pdfExporting.value) return
+  pdfExporting.value = item.id
+  try {
+    console.log('[PDF] Fetching session:', item.id)
+    const session = await getChatSession(item.id)
+    console.log('[PDF] Session data:', { title: session.title, messagesCount: session.messages?.length })
+    generateChatPdf({
+      subject: item.subject || item.subject_name || 'Mata Pelajaran',
+      topic: item.topic || session.title || 'Sesi Chat',
+      date: item.date || '-',
+      messages: session.messages || [],
+      studentName: session.student_name || null,
+    })
+    console.log('[PDF] PDF generated successfully')
+  } catch (err) {
+    console.error('[PDF] Failed to export PDF:', err)
+    alert('Gagal mengunduh PDF. Silakan coba lagi.')
+  } finally {
+    pdfExporting.value = null
+  }
 }
 
 const deleteModal = ref({
