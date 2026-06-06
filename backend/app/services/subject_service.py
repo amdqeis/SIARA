@@ -16,8 +16,11 @@ from app.core.exceptions import (
 )
 from app.core.rbac import CurrentUser
 from app.models.academic_years import AcademicYear
+from app.models.chat import ChatSession
 from app.models.classes import SchoolClass
+from app.models.modules import LearningModule
 from app.models.subjects import ClassSubject, Subject
+from app.models.teaching_assignments import TeachingAssignment
 from app.services.base_service import BaseService, row_to_dict
 
 
@@ -186,6 +189,7 @@ class SubjectService(BaseService):
     ) -> dict[str, Any]:
         """Delete subject dan detach dari classes"""
         subject = await self._require_subject(subject_id)
+        await self._assert_subject_not_in_use(subject_id)
         active_links = (
             await self.session.scalars(
                 select(ClassSubject).where(
@@ -211,6 +215,37 @@ class SubjectService(BaseService):
             "id": subject_id,
             "detached_class_count": len(active_links),
         }
+
+    async def _assert_subject_not_in_use(self, subject_id: int) -> None:
+        active_assignment = await self.session.scalar(
+            select(TeachingAssignment.id).where(
+                TeachingAssignment.subject_id == subject_id,
+                TeachingAssignment.deleted_at.is_(None),
+            )
+        )
+        if active_assignment is not None:
+            raise ConflictError(
+                "Mata pelajaran masih dipakai pada assignment guru dan tidak bisa dihapus."
+            )
+
+        active_module = await self.session.scalar(
+            select(LearningModule.id).where(
+                LearningModule.subject_id == subject_id,
+                LearningModule.deleted_at.is_(None),
+            )
+        )
+        if active_module is not None:
+            raise ConflictError(
+                "Mata pelajaran masih dipakai pada modul dan tidak bisa dihapus."
+            )
+
+        active_chat_session = await self.session.scalar(
+            select(ChatSession.id).where(ChatSession.subject_id == subject_id)
+        )
+        if active_chat_session is not None:
+            raise ConflictError(
+                "Mata pelajaran masih dipakai pada histori chat dan tidak bisa dihapus."
+            )
 
     async def activate_academic_year(
         self,

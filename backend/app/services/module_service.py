@@ -173,12 +173,12 @@ class ModuleService(BaseService):
             )
             self.session.add(module)
             await self._commit()
-            await self.session.refresh(module)
         except Exception:
             await self.session.rollback()
             await self.storage.delete_module(stored_file.file_path)
             raise
 
+        module = await self._reload_module_for_response(module.id)
         data = self._serialize_module(module)
         await self._write_audit_log(
             user_id=current_user.id,
@@ -229,7 +229,6 @@ class ModuleService(BaseService):
 
         try:
             await self._commit()
-            await self.session.refresh(module)
         except Exception:
             await self.session.rollback()
             if new_file is not None:
@@ -239,6 +238,7 @@ class ModuleService(BaseService):
         if new_file is not None and old_file_path != new_file.file_path:
             await self.storage.delete_module(old_file_path)
 
+        module = await self._reload_module_for_response(module.id)
         data = self._serialize_module(module)
         await self._write_audit_log(
             user_id=current_user.id,
@@ -310,7 +310,7 @@ class ModuleService(BaseService):
         module = await self._require_module(module_id)
         module.status = ModuleStatus.ARCHIVED
         await self._commit()
-        await self.session.refresh(module)
+        module = await self._reload_module_for_response(module.id)
         await self._write_audit_log(
             user_id=actor.id,
             action="ARCHIVE_MODULE",
@@ -471,6 +471,21 @@ class ModuleService(BaseService):
 
     async def _require_module(self, module_id: int) -> LearningModule:
         """Get module atau raise error"""
+        module = await self.session.get(
+            LearningModule,
+            module_id,
+            options=[
+                selectinload(LearningModule.teacher).selectinload(Teacher.user),
+                selectinload(LearningModule.school_class),
+                selectinload(LearningModule.subject),
+            ],
+        )
+        if module is None or module.deleted_at is not None:
+            raise NotFoundError("Modul tidak ditemukan.")
+        return module
+
+    async def _reload_module_for_response(self, module_id: int) -> LearningModule:
+        """Reload module dengan relasi yang sudah eager-loaded."""
         module = await self.session.get(
             LearningModule,
             module_id,

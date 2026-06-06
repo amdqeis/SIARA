@@ -50,7 +50,10 @@ apiClient.interceptors.response.use(
         data?.detail ||                  // FastAPI default / HTTPException format
         data?.message ||                 // fallback for plain { message } shapes
         'Terjadi kesalahan pada server.'
-      return Promise.reject(new Error(message))
+      const err = new Error(message)
+      err.status = status
+      err.responseData = data
+      return Promise.reject(err)
     }
 
     // Network error

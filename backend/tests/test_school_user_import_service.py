@@ -402,6 +402,105 @@ async def test_import_school_users_rejects_invalid_teacher_assignment_format(mon
     assert result["error_count"] == 1
     assert result["created_count"] == 0
     assert result["errors"][0]["field"] == "kelas_mapel_dipegang"
+    assert "7A:Matematika" in result["errors"][0]["message"]
+    assert session.commit_calls == 0
+    assert not session.added
+
+
+@pytest.mark.anyio
+async def test_import_school_users_reports_duplicate_email_across_sheets(monkeypatch: pytest.MonkeyPatch) -> None:
+    service, session = build_service(monkeypatch)
+    workbook = build_named_xlsx_bytes(
+        {
+            "Guide": [["TEMPLATE IMPORT USER SEKOLAH"]],
+            "Admin": [ADMIN_HEADERS, ["Admin 1", "dupe@example.com", "secret123"]],
+            "Guru": [
+                TEACHER_HEADERS,
+                ["Guru 1", "dupe@example.com", "secret123", "NIP001", "7A", "7A|Matematika"],
+            ],
+            "Siswa": [STUDENT_HEADERS, ["Siswa 1", "siswa1@example.com", "secret123", "NIS001", "7A"]],
+        }
+    )
+
+    result = await service.import_school_users_from_excel(workbook, actor=actor(), dry_run=True)
+
+    assert result["error_count"] == 1
+    assert result["errors"][0]["field"] == "email"
+    assert "dupe@example.com" in result["errors"][0]["message"]
+    assert "sheet Admin baris 2" in result["errors"][0]["message"]
+    assert session.commit_calls == 0
+    assert not session.added
+
+
+@pytest.mark.anyio
+async def test_import_school_users_reports_duplicate_nip_in_same_sheet(monkeypatch: pytest.MonkeyPatch) -> None:
+    service, session = build_service(monkeypatch)
+    workbook = build_named_xlsx_bytes(
+        {
+            "Guide": [["TEMPLATE IMPORT USER SEKOLAH"]],
+            "Admin": [ADMIN_HEADERS, ["Admin 1", "admin1@example.com", "secret123"]],
+            "Guru": [
+                TEACHER_HEADERS,
+                ["Guru 1", "guru1@example.com", "secret123", "NIP001", "7A", "7A|Matematika"],
+                ["Guru 2", "guru2@example.com", "secret123", "NIP001", "8B", "8B|IPA"],
+            ],
+            "Siswa": [STUDENT_HEADERS, ["Siswa 1", "siswa1@example.com", "secret123", "NIS001", "7A"]],
+        }
+    )
+
+    result = await service.import_school_users_from_excel(workbook, actor=actor(), dry_run=True)
+
+    assert result["error_count"] == 1
+    assert result["errors"][0]["field"] == "nip"
+    assert "NIP001" in result["errors"][0]["message"]
+    assert "baris 2" in result["errors"][0]["message"]
+    assert session.commit_calls == 0
+    assert not session.added
+
+
+@pytest.mark.anyio
+async def test_import_school_users_reports_duplicate_nis_in_same_sheet(monkeypatch: pytest.MonkeyPatch) -> None:
+    service, session = build_service(monkeypatch)
+    workbook = build_named_xlsx_bytes(
+        {
+            "Guide": [["TEMPLATE IMPORT USER SEKOLAH"]],
+            "Admin": [ADMIN_HEADERS, ["Admin 1", "admin1@example.com", "secret123"]],
+            "Guru": [TEACHER_HEADERS, ["Guru 1", "guru1@example.com", "secret123", "NIP001", "7A", "7A|Matematika"]],
+            "Siswa": [
+                STUDENT_HEADERS,
+                ["Siswa 1", "siswa1@example.com", "secret123", "NIS001", "7A"],
+                ["Siswa 2", "siswa2@example.com", "secret123", "NIS001", "7A"],
+            ],
+        }
+    )
+
+    result = await service.import_school_users_from_excel(workbook, actor=actor(), dry_run=True)
+
+    assert result["error_count"] == 1
+    assert result["errors"][0]["field"] == "nis"
+    assert "NIS001" in result["errors"][0]["message"]
+    assert "baris 2" in result["errors"][0]["message"]
+    assert session.commit_calls == 0
+    assert not session.added
+
+
+@pytest.mark.anyio
+async def test_import_students_reports_duplicate_email_and_nis_in_same_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    service, session = build_service(monkeypatch)
+    session.get_map[(SchoolClass, 1)] = SchoolClass(id=1, name="7A", grade_level=7, academic_year_id=1)
+    csv_bytes = (
+        b"name,email,password,nis,class_id,gender,date_of_birth,phone,address\n"
+        b"Siswa 1,dupe@example.com,secret123,NIS001,1,L,2010-01-01,08123,Jl. A\n"
+        b"Siswa 2,dupe@example.com,secret123,NIS002,1,L,2010-01-02,08124,Jl. B\n"
+        b"Siswa 3,unique@example.com,secret123,NIS001,1,L,2010-01-03,08125,Jl. C\n"
+    )
+
+    result = await service.import_students_from_csv(csv_bytes, actor=actor(), dry_run=True)
+
+    assert result["error_count"] == 2
+    messages = [item["message"] for item in result["errors"]]
+    assert any("Email 'dupe@example.com' duplikat dengan baris 2." in message for message in messages)
+    assert any("NIS 'NIS001' duplikat dengan baris 2." in message for message in messages)
     assert session.commit_calls == 0
     assert not session.added
 

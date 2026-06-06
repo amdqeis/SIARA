@@ -108,12 +108,24 @@ const icons = {
   chat: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>'
 }
 
-function navigateToHistory() {
-  router.push('/guru/histori-chat')
+function navigateToHistory(classData) {
+  router.push({
+    path: '/guru/histori-chat',
+    query: {
+      class_id: classData?.class_id || classData?.id || undefined,
+      subject_id: classData?.subject_id || undefined
+    }
+  })
 }
 
-function navigateToModul() {
-  router.push('/guru/modul')
+function navigateToModul(classData) {
+  router.push({
+    path: '/guru/modul',
+    query: {
+      class_id: classData?.class_id || classData?.id || undefined,
+      subject_id: classData?.subject_id || undefined
+    }
+  })
 }
 
 onMounted(() => {

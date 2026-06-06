@@ -1,0 +1,26 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    container_name: learningArrafi_backend
+    env_file:
+      - ./backend/.env
+    restart: unless-stopped
+    networks:
+      - caddy_net
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: learningArrafi_frontend
+    env_file:
+      - ./frontend/.env.production
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - caddy_net
+
+networks:
+  caddy_net:
+    external: true

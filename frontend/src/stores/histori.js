@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { listTeacherChatHistory, listAdminChatHistory, listStudentChatHistory } from '@/api/chatHistory'
 import { listClasses, listSubjects } from '@/api/admin'
+import { getMyTeacherProfile } from '@/api/auth'
 import { useAuthStore } from './auth'
 
 export const useHistoriStore = defineStore('histori', () => {
@@ -42,12 +43,13 @@ export const useHistoriStore = defineStore('histori', () => {
 
       const params = {
         page,
-        page_size: perPage.value
+        page_size: perPage.value,
+        scope: activeTab.value
       }
-      if (searchQuery.value) params.search = searchQuery.value
+      if (filterStudent.value) params.search = filterStudent.value
+      else if (searchQuery.value) params.search = searchQuery.value
       if (filterSubject.value) params.subject_id = filterSubject.value
       if (filterClass.value) params.class_id = filterClass.value
-      if (filterStudent.value) params.student_id = filterStudent.value
       if (filterDate.value) params.start_date = filterDate.value
 
       let data
@@ -81,19 +83,26 @@ export const useHistoriStore = defineStore('histori', () => {
       const role = authStore.userRole
 
       if (role === 'teacher') {
-        const { getMyTeachingAssignments } = await import('@/api/auth')
-        const assignments = await getMyTeachingAssignments()
+        const profile = await getMyTeacherProfile()
 
         const uniqueClasses = {}
         const uniqueSubjects = {}
 
-        if (Array.isArray(assignments)) {
-          assignments.forEach(a => {
+        if (Array.isArray(profile?.teaching_assignments)) {
+          profile.teaching_assignments.forEach(a => {
             if (a.class_id && a.class_name) {
               uniqueClasses[a.class_id] = { id: a.class_id, name: a.class_name }
             }
             if (a.subject_id && a.subject_name) {
               uniqueSubjects[a.subject_id] = { id: a.subject_id, name: a.subject_name }
+            }
+          })
+        }
+
+        if (Array.isArray(profile?.homeroom_classes)) {
+          profile.homeroom_classes.forEach(cls => {
+            if (cls.id && cls.name) {
+              uniqueClasses[cls.id] = { id: cls.id, name: cls.name }
             }
           })
         }

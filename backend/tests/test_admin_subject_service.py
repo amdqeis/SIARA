@@ -188,6 +188,97 @@ async def test_assert_subject_uniqueness_rejects_active_duplicate_code() -> None
 
 
 @pytest.mark.anyio
+async def test_delete_subject_rejects_when_used_by_teaching_assignment() -> None:
+    session = FakeSession()
+    subject = Subject(id=7, name="Matematika")
+    session.get_handler = lambda model, row_id: subject if model is Subject and row_id == 7 else None
+
+    def scalar_handler(query: str):
+        if "FROM teaching_assignments" in query:
+            return 21
+        return None
+
+    session.scalar_handler = scalar_handler
+    service = SubjectService(session)  # type: ignore[arg-type]
+
+    with pytest.raises(ConflictError, match="assignment guru"):
+        await service.delete_subject(7, actor=admin_actor())
+
+    assert subject.deleted_at is None
+    assert session.commit_calls == 0
+
+
+@pytest.mark.anyio
+async def test_delete_subject_rejects_when_used_by_active_module() -> None:
+    session = FakeSession()
+    subject = Subject(id=7, name="Matematika")
+    session.get_handler = lambda model, row_id: subject if model is Subject and row_id == 7 else None
+
+    def scalar_handler(query: str):
+        if "FROM teaching_assignments" in query:
+            return None
+        if "FROM modules" in query:
+            return 31
+        return None
+
+    session.scalar_handler = scalar_handler
+    service = SubjectService(session)  # type: ignore[arg-type]
+
+    with pytest.raises(ConflictError, match="pada modul"):
+        await service.delete_subject(7, actor=admin_actor())
+
+    assert subject.deleted_at is None
+    assert session.commit_calls == 0
+
+
+@pytest.mark.anyio
+async def test_delete_subject_rejects_when_used_by_chat_session() -> None:
+    session = FakeSession()
+    subject = Subject(id=7, name="Matematika")
+    session.get_handler = lambda model, row_id: subject if model is Subject and row_id == 7 else None
+
+    def scalar_handler(query: str):
+        if "FROM teaching_assignments" in query:
+            return None
+        if "FROM modules" in query:
+            return None
+        if "FROM chat_sessions" in query:
+            return 41
+        return None
+
+    session.scalar_handler = scalar_handler
+    service = SubjectService(session)  # type: ignore[arg-type]
+
+    with pytest.raises(ConflictError, match="histori chat"):
+        await service.delete_subject(7, actor=admin_actor())
+
+    assert subject.deleted_at is None
+    assert session.commit_calls == 0
+
+
+@pytest.mark.anyio
+async def test_delete_subject_soft_deletes_active_class_links_when_unused() -> None:
+    session = FakeSession()
+    subject = Subject(id=7, name="Matematika")
+    active_row = ClassSubject(id=1, class_id=1, subject_id=7)
+    active_row_two = ClassSubject(id=2, class_id=3, subject_id=7)
+    session.get_handler = lambda model, row_id: subject if model is Subject and row_id == 7 else None
+    session.scalar_handler = lambda _query: None
+    session.scalars_handler = (
+        lambda query: [active_row, active_row_two] if "FROM class_subjects" in query else []
+    )
+    service = SubjectService(session)  # type: ignore[arg-type]
+
+    result = await service.delete_subject(7, actor=admin_actor())
+
+    assert result == {"deleted": True, "id": 7, "detached_class_count": 2}
+    assert subject.deleted_at is not None
+    assert active_row.deleted_at is not None
+    assert active_row_two.deleted_at is not None
+    assert session.commit_calls >= 2
+
+
+@pytest.mark.anyio
 async def test_assign_subject_classes_reuses_archived_rows_and_soft_deletes_removed_rows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

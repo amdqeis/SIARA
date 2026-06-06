@@ -1,12 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import * as modulesApi from '@/api/modules'
-import { listSubjects, listClasses } from '@/api/admin'
 
 export const useModulStore = defineStore('modul', () => {
   const modules = ref([])
   const subjects = ref([])
   const classOptions = ref([])
+  const teachingAssignments = ref([])
+  const subjectsByClass = ref({})
   const loading = ref(false)
   const error = ref(null)
 
@@ -22,6 +23,7 @@ export const useModulStore = defineStore('modul', () => {
   const totalItems = ref(0)
 
   const totalPages = computed(() => Math.ceil(totalItems.value / perPage.value))
+  const totalFiltered = computed(() => totalItems.value)
 
   // For teacher modules, we use the paginated result directly
   const paginatedModules = computed(() => modules.value)
@@ -58,28 +60,66 @@ export const useModulStore = defineStore('modul', () => {
 
   async function fetchFilterOptions() {
     try {
-      const { getMyTeachingAssignments } = await import('@/api/auth')
-      const assignments = await getMyTeachingAssignments()
-      
+      const { getMyTeacherProfile } = await import('@/api/auth')
+      const profile = await getMyTeacherProfile()
+
       const uniqueClasses = {}
       const uniqueSubjects = {}
-      
-      if (Array.isArray(assignments)) {
-        assignments.forEach(a => {
-          if (a.class_id && a.class_name) {
-            uniqueClasses[a.class_id] = { id: a.class_id, name: a.class_name }
+      const classSubjectOptions = {}
+
+      if (Array.isArray(profile?.teaching_assignments)) {
+        profile.teaching_assignments.forEach(a => {
+          const classId = a.class_id
+          const subjectId = a.subject_id
+          const className = a.class_name || a.class?.name
+          const subjectName = a.subject_name || a.subject?.name
+
+          if (classId && className) {
+            uniqueClasses[classId] = { id: classId, name: className }
           }
-          if (a.subject_id && a.subject_name) {
-            uniqueSubjects[a.subject_id] = { id: a.subject_id, name: a.subject_name }
+
+          if (subjectId && subjectName) {
+            uniqueSubjects[subjectId] = { id: subjectId, name: subjectName }
+          }
+
+          if (classId && subjectId && className && subjectName) {
+            const classKey = String(classId)
+            if (!classSubjectOptions[classKey]) {
+              classSubjectOptions[classKey] = {}
+            }
+            classSubjectOptions[classKey][subjectId] = {
+              id: subjectId,
+              name: subjectName
+            }
           }
         })
       }
-      
-      classOptions.value = Object.values(uniqueClasses)
-      subjects.value = Object.values(uniqueSubjects)
+
+      classOptions.value = Object.values(uniqueClasses).sort((a, b) =>
+        a.name.localeCompare(b.name, 'id')
+      )
+      subjects.value = Object.values(uniqueSubjects).sort((a, b) =>
+        a.name.localeCompare(b.name, 'id')
+      )
+      subjectsByClass.value = Object.fromEntries(
+        Object.entries(classSubjectOptions).map(([classId, subjectMap]) => [
+          classId,
+          Object.values(subjectMap).sort((a, b) =>
+            a.name.localeCompare(b.name, 'id')
+          )
+        ])
+      )
+      teachingAssignments.value = Array.isArray(profile?.teaching_assignments)
+        ? profile.teaching_assignments
+        : []
     } catch (err) {
-      console.error('Failed to fetch teaching assignments:', err)
+      console.error('Failed to fetch filter options:', err)
     }
+  }
+
+  function getSubjectsForClass(classId) {
+    if (!classId) return []
+    return subjectsByClass.value[String(classId)] || []
   }
 
   function setPage(page) {
@@ -139,6 +179,7 @@ export const useModulStore = defineStore('modul', () => {
     modules,
     subjects,
     classOptions,
+    teachingAssignments,
     loading,
     error,
     filterClass,
@@ -149,9 +190,11 @@ export const useModulStore = defineStore('modul', () => {
     perPage,
     totalItems,
     totalPages,
+    totalFiltered,
     paginatedModules,
     fetchModules,
     fetchFilterOptions,
+    getSubjectsForClass,
     setPage,
     resetFilters,
     addModule,

@@ -9,6 +9,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.api.routes import modules as modules_route
 from app.api.routes.deps import (
+    get_chat_history_service,
     get_chat_service,
     get_class_service,
     get_dashboard_service,
@@ -19,6 +20,7 @@ from app.api.routes.deps import (
     get_student_service,
     get_subject_service,
     get_teacher_service,
+    get_teaching_assignment_service,
 )
 from app.common.school_user_import import (
     ADMIN_HEADERS,
@@ -33,6 +35,7 @@ from app.common.school_user_import import (
 )
 from app.core.config import get_settings
 from app.core.constants import UserRole
+from app.core.exceptions import ConflictError
 from app.core.rbac import CurrentUser, get_current_user
 from app.main import app
 
@@ -96,6 +99,61 @@ class StubService:
         }
         return {"deleted": True, "id": module_id}
 
+    async def list_teaching_assignments(self):
+        self.calls["list_teaching_assignments"] = True
+        return [
+            {
+                "id": 11,
+                "teacher_id": 3,
+                "class_id": 1,
+                "subject_id": 2,
+                "academic_year_id": 4,
+                "teacher_name": "Bu Guru",
+                "teacher_nip": "NIP003",
+                "class_name": "7A",
+                "subject_name": "Matematika",
+                "subject_code": "MTK",
+                "academic_year_name": "2025/2026",
+                "teacher": {"id": 3, "name": "Bu Guru", "nip": "NIP003", "is_active": True},
+                "class": {"id": 1, "name": "7A", "grade_level": 7},
+                "subject": {"id": 2, "name": "Matematika", "code": "MTK"},
+                "academic_year": {"id": 4, "name": "2025/2026", "is_active": True},
+            }
+        ]
+
+    async def create_teaching_assignment(self, values, *, actor=None):
+        self.calls["create_teaching_assignment"] = {"values": values, "actor": actor}
+        return {
+            "id": 21,
+            **values,
+            "teacher_name": "Bu Guru",
+            "class_name": "7A",
+            "subject_name": "Matematika",
+            "academic_year_name": "2025/2026",
+        }
+
+    async def update_teaching_assignment(self, assignment_id, values, *, actor=None):
+        self.calls["update_teaching_assignment"] = {
+            "assignment_id": assignment_id,
+            "values": values,
+            "actor": actor,
+        }
+        return {
+            "id": assignment_id,
+            "teacher_id": values.get("teacher_id") or 3,
+            "class_id": values.get("class_id") or 1,
+            "subject_id": values.get("subject_id") or 2,
+            "academic_year_id": values.get("academic_year_id") or 4,
+            "teacher_name": "Bu Guru",
+            "class_name": "7A",
+            "subject_name": "Matematika",
+            "academic_year_name": "2025/2026",
+        }
+
+    async def delete_teaching_assignment(self, assignment_id, *, actor=None):
+        self.calls["delete_teaching_assignment"] = {"assignment_id": assignment_id, "actor": actor}
+        return {"deleted": True, "id": assignment_id}
+
     async def delete_admin_module(self, module_id, current_user):
         self.calls["delete_admin_module"] = {
             "current_user": current_user,
@@ -140,6 +198,31 @@ class StubService:
             "file_path": "exports/chat-history-20260605.pdf",
             "mime_type": "application/pdf",
             "filename": "chat-history-20260605.pdf",
+        }
+
+    async def list_teacher_chat_history(self, current_user, **kwargs):
+        self.calls.setdefault("list_teacher_chat_history_calls", []).append({
+            "current_user": current_user,
+            **kwargs,
+        })
+        return {
+            "items": [
+                {
+                    "id": 31,
+                    "student_name": "Siswa A",
+                    "student_initials": "SA",
+                    "student_color": "#1a6b45",
+                    "class_name": "7A",
+                    "subject_name": "Matematika",
+                    "topic": "Pecahan",
+                    "date": "05 Jun, 10:30",
+                    "question_count": 2,
+                    "messages": [],
+                }
+            ],
+            "total": 1,
+            "page": kwargs["page"],
+            "page_size": kwargs["page_size"],
         }
 
     async def preview_migration(self, from_class_id, to_class_id, mode, student_ids):
@@ -220,6 +303,7 @@ class StubService:
             "id": 3,
             "name": "Bu Guru",
             "email": "guru@example.com",
+            "role": "teacher",
             "nip": "NIP003",
             "phone": "08123456789",
             "address": "Jl. Sekolah 1",
@@ -615,6 +699,24 @@ async def test_teacher_module_delete_returns_standard_success() -> None:
 
 
 @pytest.mark.anyio
+async def test_teacher_chat_history_route_scopes_data_by_tab() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
+    app.dependency_overrides[get_chat_history_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        mapel_response = await client.get("/api/teacher/chat-history", params={"scope": "mapel"})
+        wali_response = await client.get("/api/teacher/chat-history", params={"scope": "wali"})
+
+    app.dependency_overrides.clear()
+
+    assert mapel_response.status_code == 200
+    assert wali_response.status_code == 200
+    assert [call["scope"] for call in stub.calls["list_teacher_chat_history_calls"]] == ["mapel", "wali"]
+    assert mapel_response.json()["data"]["items"][0]["subject_name"] == "Matematika"
+
+
+@pytest.mark.anyio
 async def test_teacher_dashboard_route_returns_frontend_payload() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.TEACHER)
@@ -649,6 +751,7 @@ async def test_teacher_profile_route_returns_profile_payload() -> None:
     assert response.status_code == 200
     assert stub.calls["get_my_profile"]["current_user"].role == UserRole.TEACHER
     body = response.json()["data"]
+    assert body["role"] == "teacher"
     assert body["phone"] == "08123456789"
     assert len(body["homeroom_classes"]) == 2
     assert body["teaching_assignments"][0]["subject_name"] == "Matematika"
@@ -716,14 +819,14 @@ async def test_teacher_chat_history_export_and_download_routes_work(tmp_path) ->
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         export_response = await client.post(
             "/api/exports/chat-history/pdf",
-            json={"filters": {"class_id": 1, "search": "mat"}},
+            json={"filters": {"scope": "wali", "class_id": 1, "search": "mat"}},
         )
         download_response = await client.get("/api/files/exports/21/download")
 
     app.dependency_overrides.clear()
 
     assert export_response.status_code == 200
-    assert stub.calls["create_chat_history_export"]["filters"] == {"class_id": 1, "search": "mat"}
+    assert stub.calls["create_chat_history_export"]["filters"] == {"scope": "wali", "class_id": 1, "search": "mat"}
     assert export_response.json()["data"]["exported_count"] == 5
     assert download_response.status_code == 200
     assert stub.calls["authorize_export_download"]["export_id"] == 21
@@ -1083,7 +1186,7 @@ async def test_admin_subject_delete_route_uses_service_delete() -> None:
 async def test_admin_subject_assign_classes_route_forwards_full_class_set() -> None:
     stub = StubService()
     app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
-    app.dependency_overrides[get_subject_service] = lambda: stub
+    app.dependency_overrides[get_class_service] = lambda: stub
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -1097,6 +1200,116 @@ async def test_admin_subject_assign_classes_route_forwards_full_class_set() -> N
     assert stub.calls["assign_subject_classes"]["subject_id"] == 7
     assert stub.calls["assign_subject_classes"]["class_ids"] == [1, 3, 5]
     assert response.json()["data"]["assigned_count"] == 3
+
+
+@pytest.mark.anyio
+async def test_admin_subject_delete_route_propagates_conflict_when_subject_is_used() -> None:
+    class ConflictStub(StubService):
+        async def delete_subject(self, subject_id, *, actor):
+            self.calls["delete_subject"] = {"subject_id": subject_id, "actor": actor}
+            raise ConflictError("Mata pelajaran masih dipakai pada modul dan tidak bisa dihapus.")
+
+    stub = ConflictStub()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_subject_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.delete("/api/admin/subjects/7")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 409
+    assert stub.calls["delete_subject"]["subject_id"] == 7
+    assert response.json()["error"]["message"] == "Mata pelajaran masih dipakai pada modul dan tidak bisa dihapus."
+
+
+@pytest.mark.anyio
+async def test_admin_teaching_assignments_list_route_returns_relational_payload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_teaching_assignment_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/admin/teaching-assignments")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["list_teaching_assignments"] is True
+    body = response.json()["data"]
+    assert body[0]["teacher_name"] == "Bu Guru"
+    assert body[0]["class_name"] == "7A"
+    assert body[0]["academic_year_name"] == "2025/2026"
+
+
+@pytest.mark.anyio
+async def test_admin_teaching_assignments_create_route_forwards_payload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_teaching_assignment_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/admin/teaching-assignments",
+            json={
+                "teacher_id": 3,
+                "class_id": 1,
+                "subject_id": 2,
+                "academic_year_id": 4,
+            },
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["create_teaching_assignment"]["values"] == {
+        "teacher_id": 3,
+        "class_id": 1,
+        "subject_id": 2,
+        "academic_year_id": 4,
+    }
+    assert response.json()["data"]["teacher_name"] == "Bu Guru"
+
+
+@pytest.mark.anyio
+async def test_admin_teaching_assignments_update_route_forwards_partial_payload() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_teaching_assignment_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.put(
+            "/api/admin/teaching-assignments/11",
+            json={"class_id": 2},
+        )
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["update_teaching_assignment"]["assignment_id"] == 11
+    assert stub.calls["update_teaching_assignment"]["values"] == {
+        "teacher_id": None,
+        "class_id": 2,
+        "subject_id": None,
+        "academic_year_id": None,
+    }
+    assert response.json()["data"]["class_id"] == 2
+
+
+@pytest.mark.anyio
+async def test_admin_teaching_assignments_delete_route_uses_service_delete() -> None:
+    stub = StubService()
+    app.dependency_overrides[get_current_user] = lambda: override_user(UserRole.ADMIN)
+    app.dependency_overrides[get_teaching_assignment_service] = lambda: stub
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.delete("/api/admin/teaching-assignments/11")
+
+    app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert stub.calls["delete_teaching_assignment"]["assignment_id"] == 11
+    assert response.json()["data"]["deleted"] is True
 
 
 @pytest.mark.anyio

@@ -42,12 +42,13 @@
               <th>Nama Modul</th>
               <th>Mata Pelajaran</th>
               <th>Kelas</th>
+              <th>Status Proses</th>
               <th style="text-align: right">Aksi</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="modulStore.loading">
-              <td colspan="4" class="empty-state">Memuat data...</td>
+              <td colspan="5" class="empty-state">Memuat data...</td>
             </tr>
             <tr v-else v-for="mod in modulStore.paginatedModules" :key="mod.id">
               <td>
@@ -57,12 +58,25 @@
                   </div>
                   <div class="modul-name-info">
                     <span class="modul-title">{{ mod.title }}</span>
-                    <span class="modul-updated">Diperbarui {{ mod.updated_at }}</span>
+                    <span class="modul-updated">Diperbarui {{ formatDate(mod.updated_at) }}</span>
                   </div>
                 </div>
               </td>
-              <td>{{ mod.subject }}</td>
+              <td>{{ mod.subject_name }}</td>
               <td>{{ mod.class_name }}</td>
+              <td>
+                <div class="status-cell">
+                  <span class="status-badge" :class="statusClass(mod.processing_status)">
+                    {{ statusLabel(mod.processing_status) }}
+                  </span>
+                  <small v-if="mod.processing_status === 'processing'">
+                    {{ mod.chunk_count || 0 }} chunk
+                  </small>
+                  <small v-else-if="mod.processing_status === 'failed' && mod.processing_error" class="status-error">
+                    {{ mod.processing_error }}
+                  </small>
+                </div>
+              </td>
               <td>
                 <div class="action-buttons">
                   <button class="btn-icon btn-ghost" title="Download" :disabled="modulStore.loading" @click="downloadModule(mod)">
@@ -78,7 +92,7 @@
               </td>
             </tr>
             <tr v-if="!modulStore.loading && modulStore.paginatedModules.length === 0">
-              <td colspan="4" class="empty-state">
+              <td colspan="5" class="empty-state">
                 <div class="empty-content">
                   <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--color-gray-300)" stroke-width="1.5"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="16" y2="10"/></svg>
                   <p>Belum ada modul yang ditemukan</p>
@@ -124,7 +138,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useModulStore } from '@/stores/modul'
 import PaginationBar from '@/components/shared/PaginationBar.vue'
 import FilterDropdown from '@/components/shared/FilterDropdown.vue'
@@ -133,6 +148,7 @@ import ModulDeleteModal from '@/components/modul/ModulDeleteModal.vue'
 import { downloadTeacherModuleFile } from '@/api/modules'
 
 const modulStore = useModulStore()
+const route = useRoute()
 
 const showUploadModal = ref(false)
 const showDeleteModal = ref(false)
@@ -140,10 +156,37 @@ const editingModule = ref(null)
 const deletingModule = ref(null)
 const toast = ref({ show: false, message: '', type: 'success' })
 
+function applyRouteFilters() {
+  const { class_id, subject_id } = route.query
+  modulStore.filterClass = class_id ? String(class_id) : ''
+  modulStore.filterSubject = subject_id ? String(subject_id) : ''
+}
+
 onMounted(() => {
+  applyRouteFilters()
   modulStore.fetchModules()
   modulStore.fetchFilterOptions()
 })
+
+watch(
+  () => [
+    modulStore.filterClass,
+    modulStore.filterSubject
+  ],
+  () => {
+    modulStore.fetchModules(1)
+  }
+)
+
+function formatDate(dateStr) {
+  if (!dateStr) return '-'
+  try {
+    const d = new Date(dateStr)
+    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+  } catch {
+    return dateStr
+  }
+}
 
 const classOptions = computed(() =>
   modulStore.classOptions.map(c => ({ value: c.id, label: c.name }))
@@ -163,16 +206,20 @@ function closeUploadModal() {
   editingModule.value = null
 }
 
-function handleModulSubmit(data) {
+async function handleModulSubmit(data) {
   const { file, ...moduleData } = data
-  if (editingModule.value) {
-    modulStore.updateModule(editingModule.value.id, moduleData, file)
-    showToast('Modul berhasil diperbarui!', 'success')
-  } else {
-    modulStore.addModule(moduleData, file)
-    showToast('Modul berhasil diunggah!', 'success')
+  try {
+    if (editingModule.value) {
+      await modulStore.updateModule(editingModule.value.id, moduleData, file || null)
+      showToast('Modul berhasil diperbarui!', 'success')
+    } else {
+      await modulStore.addModule(moduleData, file)
+      showToast('Modul berhasil diunggah!', 'success')
+    }
+    closeUploadModal()
+  } catch (error) {
+    showToast(error.message || 'Gagal menyimpan modul', 'error')
   }
-  closeUploadModal()
 }
 
 function confirmDelete(mod) {
@@ -215,6 +262,20 @@ function showToast(message, type = 'success') {
   setTimeout(() => {
     toast.value.show = false
   }, 3000)
+}
+
+function statusLabel(status) {
+  const map = {
+    pending: 'Menunggu',
+    processing: 'Processing',
+    processed: 'Selesai',
+    failed: 'Gagal'
+  }
+  return map[status] || 'Menunggu'
+}
+
+function statusClass(status) {
+  return `status-badge--${status || 'pending'}`
 }
 </script>
 
@@ -293,6 +354,53 @@ function showToast(message, type = 'success') {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.status-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.status-badge--pending {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.status-badge--processing {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.status-badge--processed {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.status-badge--failed {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.status-cell small {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.status-error {
+  color: #b91c1c !important;
 }
 
 .modul-title {

@@ -41,7 +41,7 @@
             <input
               type="text"
               class="input filter-input"
-              placeholder="Search student..."
+              placeholder="Cari nama siswa..."
               v-model="historiStore.filterStudent"
               id="filter-student"
             />
@@ -50,14 +50,14 @@
         <div class="filter-item">
           <label class="form-label">Class</label>
           <select class="select" v-model="historiStore.filterClass" id="filter-class-histori">
-            <option value="">All Classes</option>
+            <option value="">Semua Kelas</option>
             <option v-for="c in historiStore.classOptions" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select>
         </div>
         <div class="filter-item">
           <label class="form-label">Subject</label>
           <select class="select" v-model="historiStore.filterSubject" id="filter-subject-histori">
-            <option value="">All Subjects</option>
+            <option value="">Semua Mata Pelajaran</option>
             <option v-for="s in historiStore.subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
           </select>
         </div>
@@ -103,7 +103,7 @@
               <td>
                 <div class="topic-cell">
                   <span class="topic-name">{{ chat.topic }}</span>
-                  <span class="topic-subject">{{ chat.subject }}</span>
+                  <span class="topic-subject">{{ chat.subject_name }}</span>
                 </div>
               </td>
               <td>{{ chat.date }}</td>
@@ -153,17 +153,28 @@
 
 <script setup>
 import { ref, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useHistoriStore } from '@/stores/histori'
 import ChatDetailModal from '@/components/histori/ChatDetailModal.vue'
 import PaginationBar from '@/components/shared/PaginationBar.vue'
 import { downloadAdminExport, exportChatHistoryPdf } from '@/api/exports'
 
 const historiStore = useHistoriStore()
+const route = useRoute()
 const toast = ref({ show: false, message: '' })
 
-onMounted(() => {
-  historiStore.fetchFilterOptions()
-  historiStore.fetchHistory()
+function applyRouteFilters() {
+  const { class_id, subject_id, search, scope } = route.query
+  historiStore.activeTab = scope === 'wali' ? 'wali' : 'mapel'
+  historiStore.filterClass = class_id ? String(class_id) : ''
+  historiStore.filterSubject = subject_id ? String(subject_id) : ''
+  historiStore.filterStudent = typeof search === 'string' ? search : ''
+}
+
+onMounted(async () => {
+  applyRouteFilters()
+  await historiStore.fetchFilterOptions()
+  await historiStore.fetchHistory()
 })
 
 watch(
@@ -185,7 +196,8 @@ function viewDetail(chatId) {
 async function exportToPdf() {
   try {
     const filters = {
-      search: historiStore.searchQuery || undefined,
+      scope: historiStore.activeTab,
+      search: historiStore.filterStudent || historiStore.searchQuery || undefined,
       class_id: historiStore.filterClass || undefined,
       subject_id: historiStore.filterSubject || undefined,
       start_date: historiStore.filterDate || undefined

@@ -164,8 +164,8 @@ onMounted(async () => {
 
 async function fetchOptions() {
   const [classData, subjectData] = await Promise.all([
-    listClasses({ page: 1, page_size: 200 }).catch(() => ({ items: [] })),
-    listSubjects({ page: 1, page_size: 200 }).catch(() => ({ items: [] }))
+    listClasses({ page: 1, page_size: 100 }).catch(() => ({ items: [] })),
+    listSubjects({ page: 1, page_size: 100 }).catch(() => ({ items: [] }))
   ])
   classes.value = classData.items || []
   subjects.value = subjectData.items || []

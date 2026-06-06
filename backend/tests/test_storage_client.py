@@ -98,3 +98,22 @@ def test_resolve_module_path_rejects_path_outside_storage(
 
     with pytest.raises(BadRequestError, match="Path file modul tidak valid"):
         LocalStorageClient.resolve_module_path("../escape.pdf")
+
+
+@pytest.mark.asyncio
+async def test_delete_module_removes_existing_file(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    storage_root = tmp_path / "storage"
+    module_path = storage_root / "modules" / "pdf" / "2026" / "06" / "modul-ai-dasar.pdf"
+    module_path.parent.mkdir(parents=True, exist_ok=True)
+    module_path.write_bytes(b"demo")
+    monkeypatch.setattr(
+        "app.integrations.storage.client.get_settings",
+        lambda: SimpleNamespace(storage_absolute_dir=storage_root),
+    )
+
+    await LocalStorageClient().delete_module("modules/pdf/2026/06/modul-ai-dasar.pdf")
+
+    assert not module_path.exists()

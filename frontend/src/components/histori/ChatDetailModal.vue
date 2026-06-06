@@ -8,7 +8,7 @@
           </div>
           <div>
             <h3>{{ chat.student_name }}</h3>
-            <span class="chat-meta">{{ chat.class_name }} · {{ chat.subject }} · {{ chat.date }}</span>
+            <span class="chat-meta">{{ chat.class_name }} · {{ chat.subject_name }} · {{ chat.date }}</span>
           </div>
         </div>
         <button class="btn-icon btn-ghost" @click="$emit('close')" aria-label="Tutup">

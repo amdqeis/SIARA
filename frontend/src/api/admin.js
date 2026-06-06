@@ -279,6 +279,11 @@ export async function createTeachingAssignment(data) {
   return res.data
 }
 
+export async function updateTeachingAssignment(id, data) {
+  const res = await apiClient.put(`/admin/teaching-assignments/${id}`, data)
+  return res.data
+}
+
 export async function deleteTeachingAssignment(id) {
   const res = await apiClient.delete(`/admin/teaching-assignments/${id}`)
   return res.data

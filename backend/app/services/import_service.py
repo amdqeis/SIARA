@@ -284,6 +284,8 @@ class ImportService(BaseService):
         created = 0
         errors: list[dict[str, Any]] = []
         rows_to_create: list[dict[str, Any]] = []
+        seen_emails: dict[str, int] = {}
+        seen_nis: dict[str, int] = {}
 
         for index, row in enumerate(rows, start=2):
             row_data = {key: (value or "").strip() for key, value in row.items()}
@@ -293,33 +295,83 @@ class ImportService(BaseService):
                 or not row_data["password"]
                 or not row_data["nis"]
             ):
-                errors.append({"row": index, "message": "Kolom wajib tidak boleh kosong."})
+                missing_fields = [
+                    key
+                    for key in ("name", "email", "password", "nis")
+                    if not row_data[key]
+                ]
+                errors.append(
+                    {
+                        "row": index,
+                        "message": "Kolom wajib kosong: "
+                        + ", ".join(f"'{field}'" for field in missing_fields),
+                    }
+                )
                 continue
 
             try:
                 class_id = int(row_data["class_id"])
             except ValueError:
-                errors.append({"row": index, "message": "class_id harus integer valid."})
+                errors.append(
+                    {
+                        "row": index,
+                        "message": f"class_id '{row_data['class_id']}' harus integer valid.",
+                    }
+                )
                 continue
 
             school_class = await self.session.get(SchoolClass, class_id)
             if school_class is None:
-                errors.append({"row": index, "message": "Kelas tidak ditemukan."})
+                errors.append(
+                    {
+                        "row": index,
+                        "message": f"Kelas dengan ID {class_id} tidak ditemukan.",
+                    }
+                )
                 continue
 
             exists = await self.session.scalar(
                 select(Student.id).where(Student.nis == row_data["nis"])
             )
             if exists is not None:
-                errors.append({"row": index, "message": "NIS sudah terdaftar."})
+                errors.append(
+                    {
+                        "row": index,
+                        "message": f"NIS '{row_data['nis']}' sudah terdaftar di database.",
+                    }
+                )
                 continue
+            if row_data["nis"] in seen_nis:
+                errors.append(
+                    {
+                        "row": index,
+                        "message": f"NIS '{row_data['nis']}' duplikat dengan baris {seen_nis[row_data['nis']]}.",
+                    }
+                )
+                continue
+            seen_nis[row_data["nis"]] = index
 
             email_exists = await self.session.scalar(
                 select(User.id).where(User.email == row_data["email"].lower())
             )
             if email_exists is not None:
-                errors.append({"row": index, "message": "Email sudah terdaftar."})
+                errors.append(
+                    {
+                        "row": index,
+                        "message": f"Email '{row_data['email'].lower()}' sudah terdaftar di database.",
+                    }
+                )
                 continue
+            email_key = row_data["email"].lower()
+            if email_key in seen_emails:
+                errors.append(
+                    {
+                        "row": index,
+                        "message": f"Email '{email_key}' duplikat dengan baris {seen_emails[email_key]}.",
+                    }
+                )
+                continue
+            seen_emails[email_key] = index
 
             try:
                 birth_date = (
@@ -329,7 +381,10 @@ class ImportService(BaseService):
                 )
             except ValueError:
                 errors.append(
-                    {"row": index, "message": "date_of_birth harus berformat YYYY-MM-DD."}
+                    {
+                        "row": index,
+                        "message": f"date_of_birth '{row_data['date_of_birth']}' harus berformat YYYY-MM-DD.",
+                    }
                 )
                 continue
 
@@ -386,7 +441,10 @@ class ImportService(BaseService):
             if not row[field].strip():
                 errors.append(
                     self._sheet_error(
-                        ADMIN_SHEET_NAME, row_number, field, "Kolom wajib tidak boleh kosong."
+                        ADMIN_SHEET_NAME,
+                        row_number,
+                        field,
+                        f"Kolom '{field}' wajib diisi.",
                     )
                 )
 
@@ -423,7 +481,10 @@ class ImportService(BaseService):
             if not row[field].strip():
                 errors.append(
                     self._sheet_error(
-                        TEACHER_SHEET_NAME, row_number, field, "Kolom wajib tidak boleh kosong."
+                        TEACHER_SHEET_NAME,
+                        row_number,
+                        field,
+                        f"Kolom '{field}' wajib diisi.",
                     )
                 )
 
@@ -444,7 +505,10 @@ class ImportService(BaseService):
             if nip in existing_nips:
                 errors.append(
                     self._sheet_error(
-                        TEACHER_SHEET_NAME, row_number, "nip", "NIP sudah terdaftar."
+                        TEACHER_SHEET_NAME,
+                        row_number,
+                        "nip",
+                        f"NIP '{nip}' sudah terdaftar di database.",
                     )
                 )
             elif nip in seen_nips:
@@ -453,7 +517,7 @@ class ImportService(BaseService):
                         TEACHER_SHEET_NAME,
                         row_number,
                         "nip",
-                        f"NIP duplikat dengan baris {seen_nips[nip]}.",
+                        f"NIP '{nip}' duplikat dengan baris {seen_nips[nip]}.",
                     )
                 )
             else:
@@ -477,7 +541,7 @@ class ImportService(BaseService):
                             TEACHER_SHEET_NAME,
                             row_number,
                             "wali_kelas",
-                            f"Kelas wali duplikat dengan baris {seen_homeroom_classes[wali_kelas]}.",
+                            f"Kelas wali '{wali_kelas}' duplikat dengan baris {seen_homeroom_classes[wali_kelas]}.",
                         )
                     )
                 else:
@@ -553,7 +617,7 @@ class ImportService(BaseService):
                             TEACHER_SHEET_NAME,
                             row_number,
                             "kelas_mapel_dipegang",
-                            f"Assignment duplikat dalam baris yang sama: {item}.",
+                            f"Assignment '{item}' duplikat dalam baris yang sama.",
                         )
                     )
                     continue
@@ -564,7 +628,10 @@ class ImportService(BaseService):
                             TEACHER_SHEET_NAME,
                             row_number,
                             "kelas_mapel_dipegang",
-                            f"Mapel {subject.name} tidak tersedia untuk kelas {school_class.name}.",
+                            (
+                                f"Assignment '{item}' tidak valid: mapel {subject.name} "
+                                f"tidak tersedia untuk kelas {school_class.name}."
+                            ),
                         )
                     )
                     continue
@@ -611,7 +678,10 @@ class ImportService(BaseService):
             if not row[field].strip():
                 errors.append(
                     self._sheet_error(
-                        STUDENT_SHEET_NAME, row_number, field, "Kolom wajib tidak boleh kosong."
+                        STUDENT_SHEET_NAME,
+                        row_number,
+                        field,
+                        f"Kolom '{field}' wajib diisi.",
                     )
                 )
 
@@ -632,7 +702,10 @@ class ImportService(BaseService):
             if nis in existing_nis:
                 errors.append(
                     self._sheet_error(
-                        STUDENT_SHEET_NAME, row_number, "nis", "NIS sudah terdaftar."
+                        STUDENT_SHEET_NAME,
+                        row_number,
+                        "nis",
+                        f"NIS '{nis}' sudah terdaftar di database.",
                     )
                 )
             elif nis in seen_nis:
@@ -641,7 +714,7 @@ class ImportService(BaseService):
                         STUDENT_SHEET_NAME,
                         row_number,
                         "nis",
-                        f"NIS duplikat dengan baris {seen_nis[nis]}.",
+                        f"NIS '{nis}' duplikat dengan baris {seen_nis[nis]}.",
                     )
                 )
             else:
@@ -700,7 +773,10 @@ class ImportService(BaseService):
         except Exception:
             errors.append(
                 ImportService._sheet_error(
-                    sheet_name, row_number, "email", "Format email tidak valid."
+                    sheet_name,
+                    row_number,
+                    "email",
+                    f"Format email '{email}' tidak valid.",
                 )
             )
 
@@ -718,7 +794,10 @@ class ImportService(BaseService):
         if email in existing_emails:
             errors.append(
                 ImportService._sheet_error(
-                    sheet_name, row_number, "email", "Email sudah terdaftar."
+                    sheet_name,
+                    row_number,
+                    "email",
+                    f"Email '{email}' sudah terdaftar di database.",
                 )
             )
             return
@@ -729,7 +808,7 @@ class ImportService(BaseService):
                     sheet_name,
                     row_number,
                     "email",
-                    f"Email duplikat dengan sheet {previous_sheet} baris {previous_row}.",
+                    f"Email '{email}' duplikat dengan sheet {previous_sheet} baris {previous_row}.",
                 )
             )
             return
@@ -751,7 +830,7 @@ class ImportService(BaseService):
         if not matches:
             message = f"Kelas tidak ditemukan: {class_name}."
             if item:
-                message = f"Kelas untuk assignment tidak ditemukan: {item}."
+                message = f"Assignment '{item}' tidak valid: kelas {class_name} tidak ditemukan."
             errors.append(
                 ImportService._sheet_error(sheet_name, row_number, field, message)
             )
@@ -759,7 +838,7 @@ class ImportService(BaseService):
         if len(matches) > 1:
             message = f"Nama kelas ambigu: {class_name}."
             if item:
-                message = f"Nama kelas ambigu pada assignment: {item}."
+                message = f"Assignment '{item}' tidak valid: nama kelas {class_name} ambigu."
             errors.append(
                 ImportService._sheet_error(sheet_name, row_number, field, message)
             )
@@ -782,7 +861,7 @@ class ImportService(BaseService):
         if not matches:
             message = f"Mapel tidak ditemukan: {subject_name}."
             if item:
-                message = f"Mapel untuk assignment tidak ditemukan: {item}."
+                message = f"Assignment '{item}' tidak valid: mapel {subject_name} tidak ditemukan."
             errors.append(
                 ImportService._sheet_error(sheet_name, row_number, field, message)
             )
@@ -790,7 +869,7 @@ class ImportService(BaseService):
         if len(matches) > 1:
             message = f"Nama mapel ambigu: {subject_name}."
             if item:
-                message = f"Nama mapel ambigu pada assignment: {item}."
+                message = f"Assignment '{item}' tidak valid: nama mapel {subject_name} ambigu."
             errors.append(
                 ImportService._sheet_error(sheet_name, row_number, field, message)
             )

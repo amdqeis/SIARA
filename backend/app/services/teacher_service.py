@@ -84,42 +84,16 @@ class TeacherService(BaseService):
 
     async def get_teacher_detail(self, teacher_id: int) -> dict[str, Any]:
         """Get teacher detail dengan relasi"""
-        teacher = await self.session.get(
-            Teacher,
-            teacher_id,
-            options=[
-                selectinload(Teacher.user),
-                selectinload(Teacher.homeroom_of_classes).selectinload(
-                    SchoolClass.academic_year
-                ),
-                selectinload(Teacher.homeroom_of_classes).selectinload(
-                    SchoolClass.students
-                ),
-                selectinload(Teacher.teaching_assignments).selectinload(
-                    TeachingAssignment.subject
-                ),
-                selectinload(Teacher.teaching_assignments).selectinload(
-                    TeachingAssignment.school_class
-                ),
-                selectinload(Teacher.teaching_assignments).selectinload(
-                    TeachingAssignment.academic_year
-                ),
-                selectinload(Teacher.teaching_assignments).selectinload(
-                    TeachingAssignment.school_class
-                ).selectinload(SchoolClass.students),
-            ],
-        )
-        if teacher is None or teacher.deleted_at is not None:
-            raise NotFoundError("Guru tidak ditemukan.")
+        teacher = await self._load_teacher_detail(teacher_id=teacher_id)
         return self._serialize_teacher(teacher, include_detail=True)
 
     async def get_my_profile(self, current_user: CurrentUser) -> dict[str, Any]:
         """Get logged in teacher profile"""
-        from app.services.user_service import UserService
-
-        user_service = UserService(self.session)
-        teacher = await user_service._teacher_for_user(current_user.id)
-        return await self.get_teacher_detail(teacher.id)
+        teacher = await self._load_teacher_detail(
+            user_id=current_user.id,
+            require_active_user=True,
+        )
+        return self._serialize_teacher(teacher, include_detail=True)
 
     async def create_teacher(
         self,
@@ -265,6 +239,7 @@ class TeacherService(BaseService):
             data["name"] = teacher.user.name
             data["email"] = teacher.user.email
             data["is_active"] = teacher.user.is_active
+            data["role"] = getattr(teacher.user.role, "value", teacher.user.role)
 
         if include_detail:
             data["homeroom_classes"] = [
@@ -301,3 +276,46 @@ class TeacherService(BaseService):
             ]
 
         return data
+
+    async def _load_teacher_detail(
+        self,
+        *,
+        teacher_id: int | None = None,
+        user_id: int | None = None,
+        require_active_user: bool = False,
+    ) -> Teacher:
+        """Load teacher detail dengan eager relations."""
+        stmt = select(Teacher).where(Teacher.deleted_at.is_(None))
+        if teacher_id is not None:
+            stmt = stmt.where(Teacher.id == teacher_id)
+        if user_id is not None:
+            stmt = stmt.join(User, Teacher.user_id == User.id).where(User.id == user_id)
+            if require_active_user:
+                stmt = stmt.where(User.is_active.is_(True))
+
+        stmt = stmt.options(
+            selectinload(Teacher.user),
+            selectinload(Teacher.homeroom_of_classes).selectinload(
+                SchoolClass.academic_year
+            ),
+            selectinload(Teacher.homeroom_of_classes).selectinload(
+                SchoolClass.students
+            ),
+            selectinload(Teacher.teaching_assignments).selectinload(
+                TeachingAssignment.subject
+            ),
+            selectinload(Teacher.teaching_assignments).selectinload(
+                TeachingAssignment.school_class
+            ),
+            selectinload(Teacher.teaching_assignments).selectinload(
+                TeachingAssignment.academic_year
+            ),
+            selectinload(Teacher.teaching_assignments)
+            .selectinload(TeachingAssignment.school_class)
+            .selectinload(SchoolClass.students),
+        ).execution_options(populate_existing=True)
+
+        teacher = await self.session.scalar(stmt)
+        if teacher is None:
+            raise NotFoundError("Guru tidak ditemukan.")
+        return teacher

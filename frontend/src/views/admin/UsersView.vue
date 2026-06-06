@@ -59,6 +59,34 @@
       {{ notice.message }}
     </div>
 
+    <div v-if="importFeedback.visible" class="import-feedback" :class="`import-feedback--${importFeedback.type}`">
+      <div class="import-feedback__header">
+        <div>
+          <div class="import-feedback__title">{{ importFeedback.title }}</div>
+          <div class="import-feedback__summary">{{ importFeedback.summary }}</div>
+        </div>
+        <button class="import-feedback__close" type="button" @click="clearImportFeedback">Tutup</button>
+      </div>
+      <div v-if="importFeedback.errors.length > 0" class="import-feedback__table-wrap">
+        <table class="import-feedback__table">
+          <thead>
+            <tr>
+              <th>Sheet / Baris</th>
+              <th>Field</th>
+              <th>Pesan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(item, index) in importFeedback.errors" :key="`${item.sheet || 'general'}-${item.row || 'x'}-${item.field || 'x'}-${index}`">
+              <td>{{ item.sheet ? `${item.sheet} / baris ${item.row}` : `Baris ${item.row || '-'}` }}</td>
+              <td>{{ item.field || '-' }}</td>
+              <td>{{ item.message }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="users-card">
       <div class="tabs-row">
         <button
@@ -514,6 +542,14 @@ const notice = reactive({
   message: ''
 })
 
+const importFeedback = reactive({
+  visible: false,
+  type: 'info',
+  title: '',
+  summary: '',
+  errors: [],
+})
+
 const userForm = reactive({
   role: 'siswa',
   name: '',
@@ -570,6 +606,47 @@ function setNotice(type, message) {
 function clearNotice() {
   notice.type = 'info'
   notice.message = ''
+}
+
+function clearImportFeedback() {
+  importFeedback.visible = false
+  importFeedback.type = 'info'
+  importFeedback.title = ''
+  importFeedback.summary = ''
+  importFeedback.errors = []
+}
+
+function normalizeImportErrors(result, fallbackMessage = '') {
+  const errors = []
+  const responseErrors = result?.errors
+  const details = result?.error?.details
+
+  if (Array.isArray(responseErrors)) {
+    errors.push(...responseErrors)
+  }
+
+  if (Array.isArray(details)) {
+    errors.push(...details)
+  } else if (details && typeof details === 'object') {
+    errors.push({
+      row: details.row,
+      field: details.field,
+      message: details.message || fallbackMessage || 'Import gagal.',
+      sheet: details.sheet,
+    })
+  } else if (fallbackMessage) {
+    errors.push({ message: fallbackMessage })
+  }
+
+  return errors
+}
+
+function setImportFeedback({ type, title, summary, errors }) {
+  importFeedback.visible = true
+  importFeedback.type = type
+  importFeedback.title = title
+  importFeedback.summary = summary
+  importFeedback.errors = errors
 }
 
 function resetBulkSelection() {
@@ -733,6 +810,7 @@ function openCreateModal() {
   applyUserForm()
   showUserModal.value = true
   clearNotice()
+  clearImportFeedback()
 }
 
 function closeUserModal() {
@@ -989,18 +1067,40 @@ async function handleImportFileChange(event) {
 
   importingWorkbook.value = true
   clearNotice()
+  clearImportFeedback()
   try {
     const result = await importSchoolUsersWorkbook(file, false)
     const createdCount = result?.created_count ?? 0
     const processedCount = result?.processed_count ?? createdCount
-    setNotice(
-      'success',
-      `Import workbook selesai. ${createdCount} data dibuat dari ${processedCount} baris tervalidasi.`
-    )
+    const errorCount = result?.error_count ?? 0
+    const errors = normalizeImportErrors(result)
+
+    if (errorCount > 0 || errors.length > 0) {
+      setNotice('error', `Import selesai dengan ${errorCount} error. Periksa detail di bawah.`)
+      setImportFeedback({
+        type: 'error',
+        title: 'Hasil Import Tidak Bersih',
+        summary: `${createdCount} data dibuat dari ${processedCount} baris. ${errorCount} baris/entry bermasalah.`,
+        errors,
+      })
+    } else {
+      setNotice(
+        'success',
+        `Import workbook selesai. ${createdCount} data dibuat dari ${processedCount} baris tervalidasi.`
+      )
+      clearImportFeedback()
+    }
     await fetchUsers()
   } catch (error) {
     console.error('Failed to import workbook:', error)
+    const responseErrors = normalizeImportErrors(error?.responseData, error.message || 'Import workbook gagal.')
     setNotice('error', error.message || 'Import workbook gagal.')
+    setImportFeedback({
+      type: 'error',
+      title: 'Import Gagal',
+      summary: error.message || 'Import workbook gagal.',
+      errors: responseErrors,
+    })
   } finally {
     importingWorkbook.value = false
   }
@@ -1102,6 +1202,78 @@ onMounted(async () => {
   background: #eff6ff;
   border-color: #bfdbfe;
   color: #1d4ed8;
+}
+
+.import-feedback {
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.import-feedback--error {
+  background: #fff7ed;
+  border-color: #fed7aa;
+  color: #9a3412;
+}
+
+.import-feedback--info {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+.import-feedback__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.import-feedback__title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.import-feedback__summary {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.import-feedback__close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.import-feedback__table-wrap {
+  overflow-x: auto;
+}
+
+.import-feedback__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.import-feedback__table th,
+.import-feedback__table td {
+  padding: 10px 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
+  vertical-align: top;
+  text-align: left;
+}
+
+.import-feedback__table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
 }
 
 .btn-primary,

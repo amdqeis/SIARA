@@ -56,6 +56,7 @@ async def list_admin_chat_history(
 async def list_teacher_chat_history(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    scope: str = Query(default="all"),
     class_id: int | None = Query(default=None),
     subject_id: int | None = Query(default=None),
     student_id: int | None = Query(default=None),
@@ -70,6 +71,7 @@ async def list_teacher_chat_history(
     return SuccessResponse(
         data=await service.list_teacher_chat_history(
             current_user,
+            scope=scope,
             page=page,
             page_size=page_size,
             class_id=class_id,

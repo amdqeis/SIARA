@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from app.core.constants import ModuleStatus
 from app.core.exceptions import BadRequestError, UpstreamTimeoutError
 from app.db import import_models as _import_models  # noqa: F401
+from app.integrations.storage.client import StoredModuleFile
 from app.models.module_processing import ModuleChunk
 from app.models.modules import LearningModule
 from app.services import module_service as mvp_module
@@ -21,6 +23,7 @@ class DummySession:
         self.next_chunk_id = 1
         self.updates: list[dict[str, Any]] = []
         self.deletes: list[Any] = []
+        self.get_result: Any = None
 
     def add(self, obj: Any) -> None:
         if isinstance(obj, ModuleChunk) and getattr(obj, "id", None) is None:
@@ -32,6 +35,9 @@ class DummySession:
 
     async def scalar(self, statement) -> Any:
         return self.scalar_result
+
+    async def get(self, model: type, row_id: int, **kwargs: Any) -> Any:
+        return self.get_result
 
     async def execute(self, statement) -> None:
         values = getattr(statement, "_values", None)
@@ -51,6 +57,9 @@ class DummySession:
     async def rollback(self) -> None:
         self.rollback_count += 1
 
+    async def refresh(self, obj: Any) -> None:
+        return None
+
 
 class DummyStorage:
     def __init__(self) -> None:
@@ -58,6 +67,27 @@ class DummyStorage:
 
     async def delete_module(self, relative_path: str) -> None:
         self.deleted_paths.append(relative_path)
+
+
+class UpdatingStorage(DummyStorage):
+    def __init__(self) -> None:
+        super().__init__()
+        self.saved_files: list[tuple[str, bytes, str]] = []
+
+    async def save_module(self, filename: str, content: bytes, content_type: str) -> StoredModuleFile:
+        self.saved_files.append((filename, content, content_type))
+        return StoredModuleFile(
+            file_path="modules/pdf/2026/06/modul-ipa-revisi-acde1234.pdf",
+            original_filename=filename,
+            stored_filename="modul-ipa-revisi-acde1234.pdf",
+            file_size=len(content),
+            mime_type=content_type,
+            absolute_path=Path("/tmp/modul-ipa-revisi-acde1234.pdf"),
+        )
+
+    @staticmethod
+    def build_public_url(relative_path: str) -> str:
+        return f"/static/{relative_path}"
 
 
 def build_module(module_id: int = 1) -> LearningModule:
@@ -257,6 +287,74 @@ async def test_process_module_entity_keeps_chunks_when_embedding_fails(
     assert all(chunk.embedding_id for chunk in created)
     assert all(chunk.embedding_values is None for chunk in created)
     assert all(chunk.embedding_vector is None for chunk in created)
+
+
+@pytest.mark.anyio
+async def test_update_teacher_module_replaces_file_and_resets_processing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = DummySession()
+    service = ModuleService(session)
+    storage = UpdatingStorage()
+    service.storage = storage  # type: ignore[assignment]
+    module = build_module(module_id=11)
+    module.file_path = "modules/pdf/2026/05/modul-ipa-lama.pdf"
+    module.original_filename = "modul-ipa-lama.pdf"
+    module.stored_filename = "modul-ipa-lama.pdf"
+    module.processing_status = "processed"
+    module.processing_error = "lama"
+    module.processed_at = None
+    module.chunk_count = 15
+    session.get_result = module
+
+    async def fake_get_owned_module(current_user, module_id: int) -> LearningModule:
+        assert current_user.id == 3
+        assert module_id == module.id
+        return module
+
+    audit_calls: list[dict[str, Any]] = []
+
+    async def fake_write_audit_log(**kwargs: Any) -> None:
+        audit_calls.append(kwargs)
+
+    monkeypatch.setattr(service, "_get_owned_module", fake_get_owned_module)
+    monkeypatch.setattr(service, "_write_audit_log", fake_write_audit_log)
+
+    current_user = type("CurrentUser", (), {"id": 3})()
+    result = await service.update_teacher_module(
+        current_user,
+        module.id,
+        {"title": "Modul IPA Revisi", "description": "Revisi"},
+        filename="modul-ipa-revisi.pdf",
+        content=b"%PDF-1.4 revisi",
+        content_type="application/pdf",
+    )
+
+    assert result["title"] == "Modul IPA Revisi"
+    assert result["file_path"] == "modules/pdf/2026/06/modul-ipa-revisi-acde1234.pdf"
+    assert result["processing_status"] == "pending"
+    assert result["processing_error"] is None
+    assert result["processed_at"] is None
+    assert result["chunk_count"] == 0
+    assert storage.saved_files == [
+        ("modul-ipa-revisi.pdf", b"%PDF-1.4 revisi", "application/pdf")
+    ]
+    assert storage.deleted_paths == ["modules/pdf/2026/05/modul-ipa-lama.pdf"]
+    assert session.commit_count == 1
+    assert module.file_path == "modules/pdf/2026/06/modul-ipa-revisi-acde1234.pdf"
+    assert module.original_filename == "modul-ipa-revisi.pdf"
+    assert module.stored_filename == "modul-ipa-revisi-acde1234.pdf"
+    assert module.processing_status == "pending"
+    assert module.processing_error is None
+    assert module.chunk_count == 0
+    assert audit_calls == [
+        {
+            "user_id": current_user.id,
+            "action": "UPDATE_MODULE",
+            "target_type": "modules",
+            "target_id": module.id,
+        }
+    ]
 
 
 @pytest.mark.anyio

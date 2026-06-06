@@ -60,3 +60,36 @@
   - `backend uv run pytest -q` berhasil dengan `109 passed, 11 skipped`.
   - `GET http://127.0.0.1:8000/health` mengembalikan `200 OK`.
   - `GET http://127.0.0.1:8000/api/health` mengembalikan `200 OK`.
+
+## 2026-06-06 - Perbaikan admin akademik assign kelas dan delete subject
+
+- Route admin subject assignment diperbaiki agar memakai `ClassService` untuk `POST /api/admin/class-subjects` dan `POST /api/admin/subjects/{id}/assign-classes`; sebelumnya route ini meng-inject service yang salah.
+- Delete subject sekarang diblok jika subject masih dipakai pada `teaching_assignments`, `modules` aktif, atau `chat_sessions`.
+- Jika subject belum dipakai data penting, delete tetap melepas relasi `class_subjects` aktif dengan soft delete lalu menandai subject terhapus dalam transaksi yang sama.
+- `AcademicView.vue` menampilkan notice delete yang lebih eksplisit saat backend menolak hapus karena subject masih dipakai.
+
+## 2026-06-06 - Integrasi penuh halaman guru
+
+- Helper API frontend untuk guru diselaraskan dengan kontrak backend yang dibungkus `SuccessResponse`; endpoint download file tetap mengembalikan `Blob` mentah.
+- Dashboard guru sekarang mengirim navigasi kontekstual dari kartu kelas ke histori/modul dengan `class_id` dan `subject_id`.
+- Histori guru dibagi scope nyata lewat `scope=mapel|wali`, dan pencarian teks sekarang cocok untuk nama siswa/kelas/mapel serta isi pesan.
+- Profil guru sekarang mengambil `role` dari backend, bukan dari field dummy.
+- Validasi akhir:
+  - `frontend npm run build` berhasil.
+  - `backend uv run ruff check .` berhasil.
+  - `backend uv run pytest -q` berhasil dengan `115 passed, 11 skipped`.
+  - Smoke backend `GET http://127.0.0.1:8001/health` dan `GET http://127.0.0.1:8001/api/health` keduanya `200 OK`.
+
+## 2026-06-06 - Perbaikan MissingGreenlet profil guru
+
+- `TeacherService.get_my_profile()` dan `get_teacher_detail()` kini memakai satu jalur eager-load berbasis `select()` dengan `populate_existing=True`, supaya relasi guru tidak memicu lazy load async di luar konteks greenlet.
+- Regression test ditambahkan untuk memastikan profil guru memakai query eager dan tidak kembali ke `session.get()` pada jalur profile.
+
+## 2026-06-06 - Detail feedback import user sekolah
+
+- Pesan error import workbook user sekolah dan import siswa dibuat lebih spesifik: menampilkan sheet, baris, field, nilai duplikat, dan sumber konflik.
+- Frontend `UsersView.vue` sekarang menampilkan ringkasan import plus tabel error per entry, bukan toast umum saja.
+- Response error Axios sekarang mempertahankan payload backend lewat `responseData` agar UI bisa merender detail validasi dan duplikasi.
+- Validasi akhir:
+  - `./backend/.venv/bin/ruff check backend/app/services/import_service.py backend/tests/test_school_user_import_service.py` berhasil.
+  - `uv run --directory backend pytest -q tests/test_school_user_import_service.py tests/test_route_contracts.py` berhasil dengan `53 passed`.

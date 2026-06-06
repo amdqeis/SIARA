@@ -15,8 +15,10 @@ from app.core.rbac import CurrentUser
 from app.models.chat import ChatMessage, ChatSession
 from app.models.classes import SchoolClass
 from app.models.students import Student
+from app.models.subjects import Subject
 from app.models.teachers import Teacher
 from app.models.teaching_assignments import TeachingAssignment
+from app.models.users import User
 from app.services.base_service import BaseService, row_to_dict
 
 
@@ -82,6 +84,7 @@ class ChatHistoryService(BaseService):
         self,
         current_user: CurrentUser,
         *,
+        scope: str = "all",
         page: int = 1,
         page_size: int = 20,
         class_id: int | None = None,
@@ -98,13 +101,13 @@ class ChatHistoryService(BaseService):
 
         user_service = UserService(self.session)
         teacher = await user_service._teacher_for_user(current_user.id)
-        scope = await self._teacher_scope_conditions(teacher.id)
+        scope_conditions = await self._teacher_scope_conditions(teacher.id, scope)
 
-        if not scope:
+        if not scope_conditions:
             return {"items": [], "total": 0, "page": page, "page_size": page_size}
 
         filters = [
-            or_(*scope),
+            or_(*scope_conditions),
             *self._build_chat_history_filters(
                 student_id=student_id,
                 class_id=class_id,
@@ -204,6 +207,7 @@ class ChatHistoryService(BaseService):
             "search": filters.get("search"),
             "sort_by": filters.get("sort_by"),
             "sort_direction": filters.get("sort_direction", "desc"),
+            "scope": filters.get("scope", "all"),
         }
 
         page = 1
@@ -229,6 +233,7 @@ class ChatHistoryService(BaseService):
             elif current_user.role == UserRole.TEACHER:
                 result = await self.list_teacher_chat_history(
                     current_user,
+                    scope=str(base_filters["scope"]),
                     page=page,
                     page_size=page_size,
                     class_id=base_filters["class_id"],
@@ -268,8 +273,8 @@ class ChatHistoryService(BaseService):
 
     # ==== Helper Methods ====
 
-    async def _teacher_scope_conditions(self, teacher_id: int) -> list[Any]:
-        """Get teacher scope conditions"""
+    async def _teacher_scope_conditions(self, teacher_id: int, scope: str = "all") -> list[Any]:
+        """Get teacher scope conditions by scope."""
         assignments = (
             await self.session.scalars(
                 select(TeachingAssignment)
@@ -285,18 +290,23 @@ class ChatHistoryService(BaseService):
             )
         ).all()
 
-        scope: list[Any] = []
-        for assignment in assignments:
-            scope.append(
-                and_(
-                    ChatSession.class_id == assignment.class_id,
-                    ChatSession.subject_id == assignment.subject_id,
-                )
-            )
-        for school_class in homeroom_classes:
-            scope.append(ChatSession.class_id == school_class.id)
+        scope_filters: list[Any] = []
+        normalized_scope = (scope or "all").lower()
 
-        return scope
+        if normalized_scope in {"all", "mapel"}:
+            for assignment in assignments:
+                scope_filters.append(
+                    and_(
+                        ChatSession.class_id == assignment.class_id,
+                        ChatSession.subject_id == assignment.subject_id,
+                    )
+                )
+
+        if normalized_scope in {"all", "wali"}:
+            for school_class in homeroom_classes:
+                scope_filters.append(ChatSession.class_id == school_class.id)
+
+        return scope_filters
 
     def _build_chat_history_filters(
         self,
@@ -328,14 +338,27 @@ class ChatHistoryService(BaseService):
         """Apply search ke chat messages"""
         if not search:
             return stmt
+        term = f"%{search}%"
         return stmt.where(
-            select(ChatMessage.id)
-            .where(
-                ChatMessage.chat_session_id == ChatSession.id,
-                ChatMessage.message.ilike(f"%{search}%"),
+            or_(
+                ChatSession.title.ilike(term),
+                ChatSession.student.has(
+                    Student.user.has(User.name.ilike(term))
+                ),
+                ChatSession.subject.has(
+                    Subject.name.ilike(term)
+                ),
+                ChatSession.school_class.has(
+                    SchoolClass.name.ilike(term)
+                ),
+                select(ChatMessage.id)
+                .where(
+                    ChatMessage.chat_session_id == ChatSession.id,
+                    ChatMessage.message.ilike(term),
+                )
+                .correlate(ChatSession)
+                .exists(),
             )
-            .correlate(ChatSession)
-            .exists()
         )
 
     async def _paginate_chat_sessions(

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.routes.deps import get_subject_service
+from app.api.routes.deps import get_class_service, get_subject_service
 from app.common.responses import SuccessResponse
 from app.core.constants import UserRole
 from app.core.rbac import CurrentUser, require_roles
@@ -13,6 +13,7 @@ from app.schemas.subjects import (
     SubjectCreate,
     SubjectUpdate,
 )
+from app.services.class_service import ClassService
 from app.services.subject_service import SubjectService
 
 router = APIRouter()
@@ -109,7 +110,7 @@ async def delete_subject(
 async def assign_subject_to_class(
     payload: ClassSubjectCreate,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: SubjectService = Depends(get_subject_service),
+    service: ClassService = Depends(get_class_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.create_class_subject(payload.model_dump(), actor=current_user)
@@ -125,7 +126,7 @@ async def assign_subject_classes(
     id: int,
     payload: SubjectClassAssignRequest,
     current_user: CurrentUser = Depends(require_roles(UserRole.ADMIN)),
-    service: SubjectService = Depends(get_subject_service),
+    service: ClassService = Depends(get_class_service),
 ) -> SuccessResponse:
     return SuccessResponse(
         data=await service.assign_subject_classes(
