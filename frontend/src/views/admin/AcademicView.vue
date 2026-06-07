@@ -1674,6 +1674,12 @@ button:disabled {
     width: 100%;
   }
 
+  .search-group,
+  .sort-group {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
   .sort-group {
     align-items: stretch;
   }

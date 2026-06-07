@@ -30,14 +30,21 @@
     </header>
 
     <!-- Backdrop -->
-    <div
-      v-if="layoutStore.adminSidebarOpen"
-      class="admin-sidebar-backdrop"
-      @click="layoutStore.closeAll"
-    ></div>
+    <Transition name="sidebar-backdrop">
+      <div
+        v-if="layoutStore.adminSidebarOpen"
+        class="admin-sidebar-backdrop"
+        @click="layoutStore.closeAll"
+      ></div>
+    </Transition>
 
     <!-- Sidebar -->
-    <aside class="admin-sidebar" :class="{ 'admin-sidebar--open': layoutStore.adminSidebarOpen }">
+    <Transition name="sidebar-slide">
+      <aside
+        v-show="layoutStore.adminSidebarOpen"
+        class="admin-sidebar"
+        :class="{ 'admin-sidebar--open': layoutStore.adminSidebarOpen }"
+      >
       <!-- Logo -->
       <div class="admin-sidebar-logo">
         <div class="admin-logo-icon">
@@ -163,7 +170,8 @@
           </svg>
         </button>
       </div>
-    </aside>
+      </aside>
+    </Transition>
 
     <!-- Main Area -->
     <div class="admin-main-wrapper">
@@ -246,6 +254,7 @@ async function handleLogout() {
    ============================ */
 .admin-shell {
   display: flex;
+  height: 100dvh;
   height: 100vh;
   overflow: hidden;
   background: var(--bg);
@@ -644,7 +653,7 @@ async function handleLogout() {
   padding: 0 16px;
   position: fixed;
   top: 0; left: 0; right: 0;
-  z-index: 100;
+  z-index: 201;
 }
 
 .admin-hamburger {
@@ -705,12 +714,16 @@ async function handleLogout() {
   background: rgba(0,0,0,0.4);
   backdrop-filter: blur(4px);
   z-index: 199;
-  animation: fadeIn 0.2s ease;
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+.sidebar-backdrop-enter-active,
+.sidebar-backdrop-leave-active {
+  transition: opacity var(--transition);
+}
+
+.sidebar-backdrop-enter-from,
+.sidebar-backdrop-leave-to {
+  opacity: 0;
 }
 
 /* ============================
@@ -726,13 +739,43 @@ async function handleLogout() {
   }
 
   .admin-sidebar {
+    top: var(--header-height);
+    width: min(88vw, 300px);
+    min-width: min(88vw, 300px);
+    height: calc(100dvh - var(--header-height));
     position: fixed;
-    top: 0; left: 0; bottom: 0;
-    height: 100vh;
+    left: 0;
     z-index: 200;
     transform: translateX(-100%);
-    transition: transform 0.25s ease;
+    padding: 14px 12px calc(7rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     box-shadow: none;
+  }
+
+  .admin-sidebar-logo {
+    padding: 4px 6px 16px;
+  }
+
+  .admin-nav {
+    gap: 1px;
+  }
+
+  .admin-system-status {
+    margin: 14px 0 2px;
+  }
+
+  .admin-bottom-nav {
+    margin-top: 4px;
+  }
+
+  .admin-sidebar-user {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    margin-top: 0;
+    padding: 12px 6px 0;
   }
 
   .admin-sidebar.admin-sidebar--open {
@@ -740,8 +783,35 @@ async function handleLogout() {
     box-shadow: var(--shadow-lg);
   }
 
+  .sidebar-slide-enter-active,
+  .sidebar-slide-leave-active {
+    transition: transform var(--transition), box-shadow var(--transition);
+  }
+
+  .admin-sidebar.sidebar-slide-enter-from,
+  .admin-sidebar.sidebar-slide-leave-to {
+    transform: translateX(-100%);
+    box-shadow: none;
+  }
+
+  .admin-sidebar.sidebar-slide-enter-to,
+  .admin-sidebar.sidebar-slide-leave-from {
+    transform: translateX(0);
+    box-shadow: var(--shadow-lg);
+  }
+
   .admin-main-content {
     padding-top: 56px;
+  }
+}
+
+@media (min-width: 901px) {
+  .admin-sidebar {
+    display: flex !important;
+  }
+
+  .admin-sidebar-backdrop {
+    display: none !important;
   }
 }
 </style>

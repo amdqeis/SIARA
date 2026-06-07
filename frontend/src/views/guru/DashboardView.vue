@@ -262,8 +262,21 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
+  .dashboard {
+    padding: 16px;
+    max-width: none;
+  }
+
   .stats-grid {
     grid-template-columns: 1fr;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .dashboard-grid,
+  .dashboard-left,
+  .dashboard-right {
+    gap: 18px;
   }
 
   .dashboard-right {
@@ -271,11 +284,21 @@ onMounted(() => {
   }
 
   .welcome-banner {
-    padding: var(--space-5);
+    padding: 18px 16px;
+    margin-bottom: 18px;
   }
 
   .welcome-decoration {
     display: none;
+  }
+
+  .section-header {
+    padding: 14px 16px;
+  }
+
+  .classes-grid {
+    padding: 14px 16px;
+    gap: 12px;
   }
 }
 </style>

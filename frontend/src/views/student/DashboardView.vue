@@ -773,13 +773,13 @@ function goToChatHistory() {
 
 @media (max-width: 768px) {
   .dashboard {
-    padding: 16px;
+    padding: 16px 16px 20px;
   }
   .dashboard-header {
     flex-direction: column;
     align-items: stretch;
-    gap: 20px;
-    margin-bottom: 24px;
+    gap: 16px;
+    margin-bottom: 20px;
   }
   .header-title {
     font-size: 22px;
@@ -787,9 +787,29 @@ function goToChatHistory() {
   .limit-card {
     min-width: 0;
     width: 100%;
+    padding: 16px;
+    gap: 12px;
   }
   .subjects-grid:not(.scroll-x) {
     grid-template-columns: 1fr;
+  }
+  .section {
+    margin-bottom: 24px;
+  }
+  .section-header {
+    margin-bottom: 12px;
+  }
+  .subject-card {
+    padding: 16px;
+    gap: 8px;
+  }
+  .subjects-grid {
+    gap: 12px;
+  }
+  .subjects-grid.scroll-x {
+    gap: 12px;
+    padding: 6px 2px 12px;
+    margin: -6px -2px 0;
   }
   .history-table-wrapper {
     overflow-x: auto;
@@ -798,6 +818,14 @@ function goToChatHistory() {
   .history-table {
     width: 100%;
     min-width: 650px;
+  }
+  .history-table th,
+  .history-table td {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .table-footer {
+    padding: 12px 14px;
   }
 }
 </style>

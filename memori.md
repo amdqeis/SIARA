@@ -1,5 +1,23 @@
 # Memori Kerja
 
+## 2026-06-07 - Mobile admin spacing collapse
+
+- Ruang kosong panjang di halaman admin akademik dan pengguna berasal dari wrapper `flex: 1 1 ...` yang tetap membawa basis tinggi saat layout mobile berubah jadi kolom.
+- Fix yang dipakai: override `flex-basis` mobile ke `auto`/`0` pada group kontrol filter dan bulk action, bukan mengubah data atau struktur kartu.
+- Tujuan layout tetap sama, tetapi konten mobile harus rapat dan tidak menyisakan gap vertikal besar.
+
+## 2026-06-07 - Sidebar profile footer bottom anchor
+
+- Footer profil sidebar guru, admin, dan siswa diposisikan absolut di bagian bawah drawer mobile.
+- Padding bawah sidebar mobile ditambah supaya menu dan riwayat tidak tertutup footer.
+- Perubahan hanya visual di layout sidebar; tidak ada perubahan route, store, atau data contract.
+
+## 2026-06-07 - Layer sidebar admin dan siswa
+
+- `admin-mobile-header` dan `student-mobile-header` dinaikkan z-index-nya supaya tetap di atas backdrop saat sidebar toggle terbuka.
+- Efek blur/shadow dari backdrop tetap aktif untuk konten di belakang drawer, tetapi tidak lagi menimpa bagian atas header.
+- Tidak ada perubahan route, store, atau struktur sidebar; hanya koreksi layering CSS pada layout admin dan siswa.
+
 ## 2026-06-05 - Pulihkan hasil sync Integration
 
 - Masalah awal setelah sync: frontend build gagal karena conflict marker di `frontend/src/views/student/DashboardView.vue`.
@@ -93,3 +111,11 @@
 - Validasi akhir:
   - `./backend/.venv/bin/ruff check backend/app/services/import_service.py backend/tests/test_school_user_import_service.py` berhasil.
   - `uv run --directory backend pytest -q tests/test_school_user_import_service.py tests/test_route_contracts.py` berhasil dengan `53 passed`.
+
+## 2026-06-07 - Transisi Vue sidebar responsif
+
+- Sidebar guru, siswa, dan admin sekarang memakai Vue `<Transition>` untuk animasi slide mobile dan fade backdrop.
+- State tetap memakai `useLayoutStore()` yang sudah ada: `teacherSidebarOpen`, `studentSidebarOpen`, dan `adminSidebarOpen`.
+- Tidak ada route, API, store baru, dependency baru, atau manipulasi DOM manual.
+- Validasi akhir:
+  - `frontend npm run build` berhasil setelah `npm install` memasang ulang dependency `jspdf` yang sudah tercatat di lockfile tetapi belum ada di `node_modules`.
