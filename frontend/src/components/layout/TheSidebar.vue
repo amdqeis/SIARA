@@ -37,6 +37,18 @@
       </router-link>
     </nav>
 
+    <!-- Bantuan -->
+    <div class="sidebar-bottom-nav">
+      <router-link to="/guru/bantuan" class="sidebar-bantuan-link" id="nav-bantuan-guru" active-class="sidebar-bantuan-link--active" @click="layoutStore.closeAll">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+        Bantuan
+      </router-link>
+    </div>
+
     <!-- User Info -->
     <div class="sidebar-user">
       <div class="user-avatar">
@@ -206,6 +218,36 @@ async function handleLogout() {
   text-overflow: ellipsis;
 }
 
+/* Bantuan (Bottom Nav) */
+.sidebar-bottom-nav {
+  margin-top: auto;
+  padding: 6px 0 0;
+}
+
+.sidebar-bantuan-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  color: var(--text-secondary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  transition: all var(--transition-fast);
+}
+
+.sidebar-bantuan-link:hover {
+  background: var(--bg-hover);
+  color: var(--color-primary-800);
+}
+
+.sidebar-bantuan-link--active {
+  background: var(--color-primary-600);
+  color: var(--text-inverse) !important;
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.3);
+}
+
 /* User Info */
 .sidebar-user {
   display: flex;
@@ -213,7 +255,6 @@ async function handleLogout() {
   gap: var(--space-3);
   padding: var(--space-4) var(--space-5);
   border-top: 1px solid var(--color-gray-100);
-  margin-top: auto;
 }
 
 .user-avatar {
