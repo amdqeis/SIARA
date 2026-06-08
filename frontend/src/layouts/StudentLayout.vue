@@ -159,6 +159,18 @@
         </div>
       </div>
 
+      <!-- Bantuan -->
+      <div class="sidebar-bottom-nav">
+        <router-link to="/siswa/bantuan" class="sidebar-bantuan-link" id="nav-bantuan-student" active-class="sidebar-bantuan-link--active" @click="layoutStore.closeAll">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          Bantuan
+        </router-link>
+      </div>
+
       <!-- User Profile -->
       <div class="sidebar-user">
         <div class="user-avatar">
@@ -500,6 +512,36 @@ async function handleLogout() {
   stroke: var(--primary);
 }
 
+/* Bantuan (Bottom Nav) */
+.sidebar-bottom-nav {
+  padding: 4px 0 0;
+  margin-top: auto;
+}
+
+.sidebar-bantuan-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background var(--transition), color var(--transition);
+}
+
+.sidebar-bantuan-link:hover {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.sidebar-bantuan-link--active {
+  background: var(--primary-light);
+  color: var(--primary) !important;
+  font-weight: 600;
+}
+
 /* User Profile */
 .sidebar-user {
   display: flex;
@@ -507,8 +549,9 @@ async function handleLogout() {
   gap: 10px;
   padding: 12px 8px 4px;
   border-top: 1px solid var(--border-light);
-  margin-top: auto;
+  margin-top: 0;
 }
+
 
 .user-avatar {
   width: 34px;

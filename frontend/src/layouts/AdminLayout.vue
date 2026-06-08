@@ -142,15 +142,14 @@
           Pengaturan
           <span class="admin-bottom-link-note">Belum tersedia</span>
         </button>
-        <button type="button" class="admin-bottom-link admin-bottom-link--disabled" id="admin-nav-support" disabled title="Bantuan belum tersedia">
+        <router-link to="/admin/bantuan" class="admin-bottom-link" id="admin-nav-support" active-class="admin-bottom-link--active">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/>
             <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
             <line x1="12" y1="17" x2="12.01" y2="17"/>
           </svg>
           Bantuan
-          <span class="admin-bottom-link-note">Belum tersedia</span>
-        </button>
+        </router-link>
       </div>
 
       <!-- User Profile -->
@@ -429,6 +428,12 @@ async function handleLogout() {
 .admin-bottom-link--disabled:hover {
   background: transparent;
   color: var(--text-secondary);
+}
+
+.admin-bottom-link--active {
+  background: var(--primary-light) !important;
+  color: var(--primary) !important;
+  font-weight: 600;
 }
 
 .admin-bottom-link-note {

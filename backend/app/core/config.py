@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     admin_password: str | None = None
     admin_name: str = "Administrator"
 
+    # SMTP — Report a Problem email
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_name: str = "Learning Arrafi"
+    developer_email: str | None = None
+
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[2] / ".env",
         env_file_encoding="utf-8",
