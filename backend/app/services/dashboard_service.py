@@ -300,6 +300,106 @@ class DashboardService(BaseService):
         data["status_type"] = "success" if question_count else "info"
         return data
 
+    async def admin_analytics(self, days: int = 7) -> dict[str, Any]:
+        """Get admin analytics data for dashboard charts."""
+        today = date.today()
+        start_date = today - timedelta(days=days - 1)
+        start_dt = datetime.combine(start_date, datetime.min.time(), tzinfo=UTC)
+
+        # 1. Daily chat trend
+        daily_labels: list[str] = []
+        daily_values: list[int] = []
+
+        for offset in range(days - 1, -1, -1):
+            day = today - timedelta(days=offset)
+            day_start = datetime.combine(day, datetime.min.time(), tzinfo=UTC)
+            day_end = day_start + timedelta(days=1)
+            total = await self.session.scalar(
+                select(func.count()).select_from(ChatSession).where(
+                    ChatSession.created_at >= day_start,
+                    ChatSession.created_at < day_end,
+                )
+            ) or 0
+            daily_labels.append(day.strftime("%d %b"))
+            daily_values.append(total)
+
+        # 2. Chat distribution per subject
+        subject_rows = (
+            await self.session.execute(
+                select(
+                    Subject.name,
+                    func.count(ChatSession.id).label("total"),
+                )
+                .join(ChatSession, ChatSession.subject_id == Subject.id)
+                .where(ChatSession.created_at >= start_dt)
+                .group_by(Subject.name)
+                .order_by(desc("total"))
+                .limit(10)
+            )
+        ).all()
+        subject_labels = [row.name for row in subject_rows]
+        subject_values = [row.total for row in subject_rows]
+
+        # 3. Chat distribution per class
+        class_rows = (
+            await self.session.execute(
+                select(
+                    SchoolClass.name,
+                    func.count(ChatSession.id).label("total"),
+                )
+                .join(ChatSession, ChatSession.class_id == SchoolClass.id)
+                .where(ChatSession.created_at >= start_dt)
+                .group_by(SchoolClass.name)
+                .order_by(desc("total"))
+                .limit(10)
+            )
+        ).all()
+        class_labels = [row.name for row in class_rows]
+        class_values = [row.total for row in class_rows]
+
+        # 4. Hourly activity distribution (all time or last N days)
+        hourly_rows = (
+            await self.session.execute(
+                select(
+                    func.extract("hour", ChatSession.created_at).label("hour"),
+                    func.count(ChatSession.id).label("total"),
+                )
+                .where(ChatSession.created_at >= start_dt)
+                .group_by("hour")
+                .order_by("hour")
+            )
+        ).all()
+        hourly_map = {int(row.hour): row.total for row in hourly_rows}
+        hourly_labels = [f"{h:02d}:00" for h in range(24)]
+        hourly_values = [hourly_map.get(h, 0) for h in range(24)]
+
+        # 5. Messages per day (student questions only)
+        msg_values: list[int] = []
+        for offset in range(days - 1, -1, -1):
+            day = today - timedelta(days=offset)
+            day_start = datetime.combine(day, datetime.min.time(), tzinfo=UTC)
+            day_end = day_start + timedelta(days=1)
+            total = await self.session.scalar(
+                select(func.count()).select_from(ChatMessage)
+                .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+                .where(
+                    ChatMessage.created_at >= day_start,
+                    ChatMessage.created_at < day_end,
+                    ChatMessage.sender_type == "student",
+                )
+            ) or 0
+            msg_values.append(total)
+
+        return {
+            "daily_trend": {"labels": daily_labels, "values": daily_values},
+            "message_trend": {"labels": daily_labels, "values": msg_values},
+            "subject_distribution": {"labels": subject_labels, "values": subject_values},
+            "class_distribution": {"labels": class_labels, "values": class_values},
+            "hourly_activity": {"labels": hourly_labels, "values": hourly_values},
+            "period_days": days,
+            "generated_at": datetime.now(UTC).isoformat(),
+        }
+
     async def _student_dashboard(self, current_user: CurrentUser) -> dict[str, Any]:
         """Get student dashboard summary"""
         student = await self.user_service._student_for_user(current_user.id)

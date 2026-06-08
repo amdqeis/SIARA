@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.api.routes.deps import get_dashboard_service
 from app.common.responses import SuccessResponse
@@ -21,6 +21,18 @@ async def get_admin_dashboard(
     service: DashboardService = Depends(get_dashboard_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.dashboard_summary(current_user))
+
+
+@router.get(
+    "/admin/dashboard/analytics",
+    response_model=SuccessResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+async def get_admin_analytics(
+    days: int = Query(default=7, ge=1, le=90, description="Number of days to analyze"),
+    service: DashboardService = Depends(get_dashboard_service),
+) -> SuccessResponse:
+    return SuccessResponse(data=await service.admin_analytics(days))
 
 
 @router.get(
@@ -45,3 +57,4 @@ async def get_student_dashboard(
     service: DashboardService = Depends(get_dashboard_service),
 ) -> SuccessResponse:
     return SuccessResponse(data=await service.dashboard_summary(current_user))
+
