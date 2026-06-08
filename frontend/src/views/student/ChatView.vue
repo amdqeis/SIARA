@@ -290,7 +290,7 @@ function setInitialAIWelcome() {
     {
       id: 'welcome',
       role: 'ai',
-      content: `Halo! Aku Asisten AI dari Emerald. Ada materi **${currentSubjName}** yang bikin kamu bingung hari ini?`
+      content: `Halo! Aku Asisten AI dari Arrafi. Ada materi **${currentSubjName}** yang bikin kamu bingung hari ini?`
     }
   ]
 }
