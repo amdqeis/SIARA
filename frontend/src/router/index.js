@@ -46,6 +46,12 @@ const routes = [
         name: 'Profil',
         component: () => import('@/views/guru/ProfilView.vue'),
         meta: { title: 'Profil Saya', icon: 'profil' }
+      },
+      {
+        path: 'bantuan',
+        name: 'guru-bantuan',
+        component: () => import('@/views/BantuanView.vue'),
+        meta: { title: 'Pusat Bantuan — Learning Arrafi' }
       }
     ]
   },
@@ -74,6 +80,12 @@ const routes = [
         name: 'student-riwayat',
         component: () => import('@/views/student/RiwayatChatView.vue'),
         meta: { title: 'Riwayat Chat — Learning Arrafi' }
+      },
+      {
+        path: 'bantuan',
+        name: 'student-bantuan',
+        component: () => import('@/views/BantuanView.vue'),
+        meta: { title: 'Pusat Bantuan — Learning Arrafi' }
       }
     ]
   },
@@ -126,6 +138,12 @@ const routes = [
         name: 'admin-classes',
         component: () => import('@/views/admin/ClassesView.vue'),
         meta: { title: 'Manajemen Kelas — EduAI Admin' }
+      },
+      {
+        path: 'bantuan',
+        name: 'admin-bantuan',
+        component: () => import('@/views/BantuanView.vue'),
+        meta: { title: 'Pusat Bantuan — Learning Arrafi' }
       }
     ]
   },
