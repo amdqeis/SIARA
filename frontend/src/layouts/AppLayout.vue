@@ -1,11 +1,13 @@
 <template>
   <div class="app-layout">
     <!-- Backdrop for mobile drawer -->
-    <div 
-      v-if="layoutStore.teacherSidebarOpen" 
-      class="sidebar-backdrop" 
-      @click="layoutStore.closeAll"
-    ></div>
+    <Transition name="sidebar-backdrop">
+      <div
+        v-if="layoutStore.teacherSidebarOpen"
+        class="sidebar-backdrop"
+        @click="layoutStore.closeAll"
+      ></div>
+    </Transition>
 
     <TheSidebar />
     <div class="app-main">
@@ -32,6 +34,7 @@ const layoutStore = useLayoutStore()
 <style scoped>
 .app-layout {
   display: flex;
+  min-height: 100dvh;
   min-height: 100vh;
 }
 
@@ -57,7 +60,16 @@ const layoutStore = useLayoutStore()
   background: rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(4px);
   z-index: 199;
-  animation: fadeIn 0.2s ease;
+}
+
+.sidebar-backdrop-enter-active,
+.sidebar-backdrop-leave-active {
+  transition: opacity var(--transition-fast);
+}
+
+.sidebar-backdrop-enter-from,
+.sidebar-backdrop-leave-to {
+  opacity: 0;
 }
 
 /* Page transitions */
@@ -76,6 +88,12 @@ const layoutStore = useLayoutStore()
   
   .app-content {
     padding: var(--space-4);
+  }
+}
+
+@media (min-width: 769px) {
+  .sidebar-backdrop {
+    display: none !important;
   }
 }
 </style>

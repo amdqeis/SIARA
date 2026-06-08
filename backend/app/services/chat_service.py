@@ -1,6 +1,7 @@
 """
 Chat Service - Student chat sessions dan messages
 """
+
 from __future__ import annotations
 
 import logging
@@ -20,6 +21,40 @@ from app.models.students import Student
 from app.services.base_service import BaseService, row_to_dict
 
 logger = logging.getLogger(__name__)
+
+_FOLLOW_UP_CUES = {
+    "buatkan",
+    "bikinkan",
+    "ubah",
+    "jadikan",
+    "ringkas",
+    "parafrase",
+    "tanpa poin",
+    "jangan poin",
+    "dalam bentuk paragraf",
+    "lebih singkat",
+    "lebih panjang",
+    "latihan soal",
+    "buat soal",
+    "buat pertanyaan",
+    "kunci jawaban",
+    "pembahasan",
+    "yang tadi",
+    "materi ini",
+    "jawaban tadi",
+    "lanjutkan",
+    "versi",
+    # skenario koreksi jawaban
+    "apakah jawaban",
+    "koreksi jawaban",
+    "cek jawaban",
+    "periksa jawaban",
+    "benar tidak",
+    "benar atau salah",
+    "jawaban saya",
+    "nilai jawaban",
+    "betul tidak",
+}
 
 
 class ChatService(BaseService):
@@ -42,13 +77,9 @@ class ChatService(BaseService):
         student = await user_service._student_for_user(current_user.id)
 
         class_service = ClassService(self.session)
-        await class_service._ensure_subject_available(
-            student.class_id, values["subject_id"]
-        )
+        await class_service._ensure_subject_available(student.class_id, values["subject_id"])
 
-        active_year = await self.session.scalar(
-            select(AcademicYear).where(AcademicYear.is_active.is_(True))
-        )
+        active_year = await self.session.scalar(select(AcademicYear).where(AcademicYear.is_active.is_(True)))
         if active_year is None:
             raise ConflictError("Tahun ajaran aktif belum tersedia.")
 
@@ -70,9 +101,7 @@ class ChatService(BaseService):
         )
         return row_to_dict(chat_session)
 
-    async def list_my_chat_sessions(
-        self, current_user: CurrentUser
-    ) -> list[dict[str, Any]]:
+    async def list_my_chat_sessions(self, current_user: CurrentUser) -> list[dict[str, Any]]:
         """List chat sessions student"""
         from app.services.user_service import UserService
 
@@ -80,16 +109,12 @@ class ChatService(BaseService):
         student = await user_service._student_for_user(current_user.id)
         rows = (
             await self.session.scalars(
-                select(ChatSession)
-                .where(ChatSession.student_id == student.id)
-                .order_by(desc(ChatSession.updated_at))
+                select(ChatSession).where(ChatSession.student_id == student.id).order_by(desc(ChatSession.updated_at))
             )
         ).all()
         return [row_to_dict(row) for row in rows]
 
-    async def get_chat_session(
-        self, current_user: CurrentUser, session_id: int
-    ) -> dict[str, Any]:
+    async def get_chat_session(self, current_user: CurrentUser, session_id: int) -> dict[str, Any]:
         """Get chat session detail"""
         from app.services.user_service import UserService
 
@@ -107,9 +132,7 @@ class ChatService(BaseService):
         data["messages"] = [row_to_dict(message) for message in chat_session.messages]
         return data
 
-    async def delete_chat_session(
-        self, current_user: CurrentUser, session_id: int
-    ) -> dict[str, Any]:
+    async def delete_chat_session(self, current_user: CurrentUser, session_id: int) -> dict[str, Any]:
         """Delete a student-owned chat session."""
         from app.services.user_service import UserService
 
@@ -180,25 +203,34 @@ class ChatService(BaseService):
         # Consume limit
         await self._consume_chat_limit(student.id)
 
+        recent_chat_context = await self._get_recent_chat_context(session_id, limit=6)
+        retrieval_query = self._build_retrieval_query(
+            normalized_message,
+            recent_chat_context,
+        )
+
         # Retrieve context
         contexts = await self._retrieve_context(
             chat_session.class_id,
             chat_session.subject_id,
-            normalized_message,
+            retrieval_query,
         )
 
         # Generate AI answer
-        answer = None
-        answer_tokens = 0
+        answer: str
+        answer_tokens: int
 
         if contexts:
             answer, answer_tokens = await self._generate_ai_answer(
-                normalized_message
-                or "Tolong bantu jelaskan isi file PDF ini.",
+                normalized_message,
                 contexts,
+                recent_chat_context,
             )
         else:
-            answer = "Materi belum tersedia atau belum ditemukan dalam modul pembelajaran yang relevan."
+            answer = (
+                "Maaf, saya belum menemukan bagian materi yang cocok di modul ini. "
+                "Coba sebutkan topik atau kata kunci materi yang lebih spesifik."
+            )
             answer_tokens = 0
 
         # Save messages
@@ -237,13 +269,9 @@ class ChatService(BaseService):
         user_service = UserService(self.session)
         student = await user_service._student_for_user(current_user.id)
         limit = await self._get_or_create_limit(student.id, date.today())
-        return row_to_dict(limit) | {
-            "remaining": max(limit.limit_count - limit.used_count, 0)
-        }
+        return row_to_dict(limit) | {"remaining": max(limit.limit_count - limit.used_count, 0)}
 
-    async def list_chat_limits(
-        self, *, page: int = 1, page_size: int = 20
-    ) -> dict[str, Any]:
+    async def list_chat_limits(self, *, page: int = 1, page_size: int = 20) -> dict[str, Any]:
         """List semua chat limits"""
         stmt = (
             select(ChatLimit)
@@ -253,20 +281,11 @@ class ChatService(BaseService):
             )
             .order_by(desc(ChatLimit.date))
         )
-        total = await self.session.scalar(
-            select(func.count()).select_from(ChatLimit)
-        ) or 0
-        rows = (
-            await self.session.scalars(
-                stmt.offset((page - 1) * page_size).limit(page_size)
-            )
-        ).all()
+        total = await self.session.scalar(select(func.count()).select_from(ChatLimit)) or 0
+        rows = (await self.session.scalars(stmt.offset((page - 1) * page_size).limit(page_size))).all()
 
         return {
-            "items": [
-                self._serialize_chat_limit(row)
-                for row in rows
-            ],
+            "items": [self._serialize_chat_limit(row) for row in rows],
             "total": total,
             "page": page,
             "page_size": page_size,
@@ -287,14 +306,10 @@ class ChatService(BaseService):
 
     # ==== Helper Methods ====
 
-    async def _get_or_create_limit(
-        self, student_id: int, limit_date: date
-    ) -> ChatLimit:
+    async def _get_or_create_limit(self, student_id: int, limit_date: date) -> ChatLimit:
         """Get atau create chat limit untuk tanggal"""
         limit = await self.session.scalar(
-            select(ChatLimit).where(
-                ChatLimit.student_id == student_id, ChatLimit.date == limit_date
-            )
+            select(ChatLimit).where(ChatLimit.student_id == student_id, ChatLimit.date == limit_date)
         )
         if limit is None:
             limit = ChatLimit(
@@ -317,9 +332,84 @@ class ChatService(BaseService):
             raise RateLimitError("Limit chat harian sudah habis.")
         limit.used_count += 1
 
-    async def _retrieve_context(
-        self, class_id: int, subject_id: int, query: str
-    ) -> list[str]:
+    async def _get_recent_chat_context(
+        self,
+        session_id: int,
+        *,
+        limit: int = 6,
+    ) -> list[dict[str, str]]:
+        """Get recent chat turns for follow-up understanding and AI prompt context.
+
+        Limit default=6 diselaraskan dengan _MAX_CHAT_TURNS di client.py.
+        Pesan diambil tanpa dipotong di sini; pemotongan karakter dilakukan di
+        _trim_chat_context (client.py) dengan batas berbeda untuk pesan siswa vs AI.
+        """
+        if not hasattr(self.session, "scalars"):
+            return []
+
+        rows = (
+            await self.session.scalars(
+                select(ChatMessage)
+                .where(ChatMessage.chat_session_id == session_id)
+                .order_by(desc(ChatMessage.created_at), desc(ChatMessage.id))
+                .limit(limit)
+            )
+        ).all()
+
+        context: list[dict[str, str]] = []
+        for row in reversed(rows):
+            sender_value = getattr(row.sender_type, "value", str(row.sender_type)).lower()
+            message = (row.message or "").strip()
+            if not message:
+                continue
+            context.append({"sender": sender_value, "message": message})
+
+        return context
+
+    @staticmethod
+    def _looks_like_follow_up(normalized_message: str) -> bool:
+        if any(cue in normalized_message for cue in _FOLLOW_UP_CUES):
+            return True
+
+        short_reference_tokens = {
+            "ini",
+            "itu",
+            "tadi",
+            "sebelumnya",
+            "di atas",
+        }
+        words = normalized_message.split()
+        return len(words) <= 10 and any(token in normalized_message for token in short_reference_tokens)
+
+    def _build_retrieval_query(
+        self,
+        normalized_message: str,
+        recent_chat_context: list[dict[str, str]],
+    ) -> str:
+        """Expand follow-up instructions so retrieval stays anchored to previous topic."""
+        cleaned = " ".join(normalized_message.split())
+        if not cleaned:
+            return normalized_message
+
+        lowered = cleaned.lower()
+        if not self._looks_like_follow_up(lowered):
+            return cleaned
+
+        last_student_question = ""
+        for turn in reversed(recent_chat_context):
+            if turn.get("sender") != MessageSenderType.STUDENT.value:
+                continue
+            candidate = (turn.get("message") or "").strip()
+            if candidate:
+                last_student_question = candidate
+                break
+
+        if not last_student_question:
+            return cleaned
+
+        return f"Topik sebelumnya: {last_student_question}\nInstruksi lanjutan: {cleaned}"
+
+    async def _retrieve_context(self, class_id: int, subject_id: int, query: str) -> list[str]:
         """Retrieve context dari module chunks"""
         from app.core.constants import ModuleProcessingStatus, ModuleStatus
         from app.models.module_processing import ModuleChunk
@@ -342,21 +432,16 @@ class ChatService(BaseService):
             LearningModule.class_id == class_id,
             LearningModule.subject_id == subject_id,
             LearningModule.status == ModuleStatus.PUBLISHED,
-            LearningModule.processing_status
-            == ModuleProcessingStatus.PROCESSED.value,
+            LearningModule.processing_status == ModuleProcessingStatus.PROCESSED.value,
             LearningModule.deleted_at.is_(None),
         ]
-        stmt = select(ModuleChunk).join(
-            LearningModule, LearningModule.id == ModuleChunk.module_id
-        )
+        stmt = select(ModuleChunk).join(LearningModule, LearningModule.id == ModuleChunk.module_id)
 
         if query_embedding:
             rows = (
                 await self.session.scalars(
                     stmt.where(*filters, ModuleChunk.embedding_vector.is_not(None))
-                    .order_by(
-                        ModuleChunk.embedding_vector.cosine_distance(query_embedding)
-                    )
+                    .order_by(ModuleChunk.embedding_vector.cosine_distance(query_embedding))
                     .limit(5)
                 )
             ).all()
@@ -369,19 +454,16 @@ class ChatService(BaseService):
         if terms:
             from sqlalchemy import or_
 
-            stmt = stmt.where(
-                or_(
-                    *[ModuleChunk.content.ilike(f"%{term}%") for term in terms]
-                )
-            )
+            stmt = stmt.where(or_(*[ModuleChunk.content.ilike(f"%{term}%") for term in terms]))
 
-        rows = (
-            await self.session.scalars(stmt.where(*filters).limit(5))
-        ).all()
+        rows = (await self.session.scalars(stmt.where(*filters).limit(5))).all()
         return [row.content for row in rows]
 
     async def _generate_ai_answer(
-        self, question: str, contexts: list[str]
+        self,
+        question: str,
+        contexts: list[str],
+        recent_chat_context: list[dict[str, str]] | None = None,
     ) -> tuple[str, int]:
         """Generate AI answer dengan token tracking"""
         from app.core.exceptions import (
@@ -395,33 +477,28 @@ class ChatService(BaseService):
             from app.utils.token_utils import TokenEstimator
 
             response = await GeminiAIClient().generate_answer_with_usage(
-                question, contexts
+                question,
+                contexts,
+                chat_context=recent_chat_context,
             )
             if response.usage.total_tokens is not None:
                 total_tokens = response.usage.total_tokens
             else:
                 total_tokens = TokenEstimator.estimate_tokens(question)
                 total_tokens += TokenEstimator.estimate_tokens("\n".join(contexts))
-                total_tokens += TokenEstimator.estimate_response_tokens(
-                    response.text
-                )
+                if recent_chat_context:
+                    total_tokens += TokenEstimator.estimate_tokens(
+                        "\n".join(turn.get("message", "") for turn in recent_chat_context)
+                    )
+                total_tokens += TokenEstimator.estimate_response_tokens(response.text)
             return response.text, total_tokens
 
         except BadRequestError as exc:
             logger.error("AI config error: %s", exc)
-            return (
-                "Maaf, layanan AI belum dikonfigurasi dengan benar. "
-                "Silakan hubungi administrator."
-            ), 0
+            return ("Maaf, layanan AI belum dikonfigurasi dengan benar. Silakan hubungi administrator."), 0
         except UpstreamTimeoutError:
             logger.warning("AI request timeout for question: %.100s", question)
-            return (
-                "Maaf, layanan AI sedang lambat merespon. "
-                "Silakan coba lagi dalam beberapa saat."
-            ), 0
+            return ("Maaf, layanan AI sedang lambat merespon. Silakan coba lagi dalam beberapa saat."), 0
         except UpstreamServiceError as exc:
             logger.error("AI service error: %s", exc)
-            return (
-                "Maaf, layanan AI sedang mengalami gangguan. "
-                "Silakan coba lagi nanti."
-            ), 0
+            return ("Maaf, layanan AI sedang mengalami gangguan. Silakan coba lagi nanti."), 0

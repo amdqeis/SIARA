@@ -1801,22 +1801,58 @@ button:disabled {
 }
 
 @media (max-width: 900px) {
+  .admin-page {
+    gap: 18px;
+  }
+
   .page-header,
   .table-controls {
     flex-direction: column;
     align-items: stretch;
   }
 
+  .page-header {
+    gap: 12px;
+  }
+
+  .page-subtitle {
+    max-width: none;
+  }
+
+  .page-actions {
+    justify-content: stretch;
+  }
+
+  .page-actions > button {
+    flex: 1 1 100%;
+  }
+
+  .tabs-row {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .table-controls {
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
   .table-pagination-info {
-    justify-content: space-between;
+    justify-content: flex-start;
+    width: 100%;
   }
 
   .table-bulk-actions {
-    justify-content: space-between;
+    justify-content: flex-start;
+    width: 100%;
   }
 
   .filter-group {
     min-width: 0;
+  }
+
+  .table-wrapper {
+    margin-top: -2px;
   }
 
   .modal-backdrop {
@@ -1846,6 +1882,13 @@ button:disabled {
     flex: 1 1 100%;
   }
 
+  .filter-group,
+  .table-bulk-actions,
+  .table-pagination-info {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
   .tabs-row {
     overflow-x: auto;
     scrollbar-width: thin;
@@ -1866,10 +1909,16 @@ button:disabled {
 
   .table-bulk-actions {
     justify-content: stretch;
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .table-bulk-actions > .btn-danger {
     width: 100%;
+  }
+
+  .bulk-selection-copy {
+    text-align: left;
   }
 
   .modal-backdrop--user {

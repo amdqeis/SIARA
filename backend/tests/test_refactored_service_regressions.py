@@ -195,9 +195,14 @@ async def test_create_chat_message_uses_refactored_moderation_service_import(
         assert (class_id, subject_id, query) == (3, 5, "Jelaskan fotosintesis")
         return ["Materi fotosintesis"]
 
-    async def fake_generate_ai_answer(question: str, contexts: list[str]) -> tuple[str, int]:
+    async def fake_generate_ai_answer(
+        question: str,
+        contexts: list[str],
+        recent_chat_context: list[dict[str, str]] | None = None,
+    ) -> tuple[str, int]:
         assert question == "Jelaskan fotosintesis"
         assert contexts == ["Materi fotosintesis"]
+        assert recent_chat_context == []
         return "Fotosintesis adalah proses tumbuhan membuat makanan.", 8
 
     monkeypatch.setattr(UserService, "_student_for_user", fake_student_for_user)
@@ -615,7 +620,11 @@ async def test_create_chat_message_updates_session_title(
     async def fake_retrieve_context(class_id: int, subject_id: int, query: str) -> list[str]:
         return ["Konteks"]
 
-    async def fake_generate_ai_answer(question: str, contexts: list[str]) -> tuple[str, int]:
+    async def fake_generate_ai_answer(
+        question: str,
+        contexts: list[str],
+        recent_chat_context: list[dict[str, str]] | None = None,
+    ) -> tuple[str, int]:
         return "Jawaban", 5
 
     monkeypatch.setattr(UserService, "_student_for_user", fake_student_for_user)
@@ -630,3 +639,158 @@ async def test_create_chat_message_updates_session_title(
     )
 
     assert chat_session.title == "Bagaimana cara memfaktorkan..."
+
+
+def test_build_retrieval_query_uses_previous_student_topic_for_follow_up() -> None:
+    service = ChatService(type("DummySession", (), {})())  # type: ignore[arg-type]
+    recent_chat_context = [
+        {"sender": "student", "message": "Jelaskan jenis-jenis teks Bahasa Indonesia."},
+        {"sender": "ai", "message": "Ada naratif, deskriptif, dan eksposisi."},
+    ]
+
+    query = service._build_retrieval_query(
+        "Buatkan dalam bentuk beberapa paragraf saja",
+        recent_chat_context,
+    )
+
+    assert "Topik sebelumnya: Jelaskan jenis-jenis teks Bahasa Indonesia." in query
+    assert "Instruksi lanjutan: Buatkan dalam bentuk beberapa paragraf saja" in query
+
+
+@pytest.mark.anyio
+async def test_create_chat_message_follow_up_keeps_previous_topic_in_retrieval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class ScalarResult:
+        def __init__(self, rows: list[ChatMessage]) -> None:
+            self._rows = rows
+
+        def all(self) -> list[ChatMessage]:
+            return self._rows
+
+    class DummyChatSessionWithHistory(DummyChatSession):
+        def __init__(self, chat_session: ChatSession, rows: list[ChatMessage]) -> None:
+            super().__init__(chat_session)
+            self._rows = rows
+
+        async def scalars(self, stmt: Any) -> ScalarResult:  # type: ignore[override]
+            return ScalarResult(self._rows)
+
+    chat_session = ChatSession(
+        id=7,
+        student_id=11,
+        class_id=3,
+        subject_id=5,
+        academic_year_id=1,
+        title="Sesi Bahasa Indonesia",
+    )
+    history_rows = [
+        ChatMessage(
+            id=2,
+            chat_session_id=7,
+            sender_type=MessageSenderType.AI,
+            message="Jenis teks meliputi naratif, deskriptif, dan eksposisi.",
+        ),
+        ChatMessage(
+            id=1,
+            chat_session_id=7,
+            sender_type=MessageSenderType.STUDENT,
+            message="Jelaskan jenis-jenis teks Bahasa Indonesia.",
+        ),
+    ]
+    session = DummyChatSessionWithHistory(chat_session, history_rows)
+    service = ChatService(session)  # type: ignore[arg-type]
+
+    async def fake_student_for_user(self: UserService, user_id: int) -> Any:
+        return type("StudentRow", (), {"id": 11})()
+
+    async def fake_consume_chat_limit(student_id: int) -> None:
+        return None
+
+    async def fake_retrieve_context(class_id: int, subject_id: int, query: str) -> list[str]:
+        assert "Topik sebelumnya: Jelaskan jenis-jenis teks Bahasa Indonesia." in query
+        assert "Instruksi lanjutan: Buatkan dalam bentuk beberapa paragraf saja" in query
+        return ["Naratif menyampaikan peristiwa secara kronologis."]
+
+    async def fake_generate_ai_answer(
+        question: str,
+        contexts: list[str],
+        recent_chat_context: list[dict[str, str]] | None = None,
+    ) -> tuple[str, int]:
+        assert question == "Buatkan dalam bentuk beberapa paragraf saja"
+        assert contexts == ["Naratif menyampaikan peristiwa secara kronologis."]
+        assert recent_chat_context is not None
+        assert any(turn["sender"] == "student" and "jenis-jenis teks" in turn["message"] for turn in recent_chat_context)
+        return "Naratif adalah teks yang menceritakan peristiwa secara runtut.", 9
+
+    monkeypatch.setattr(UserService, "_student_for_user", fake_student_for_user)
+    monkeypatch.setattr(service, "_consume_chat_limit", fake_consume_chat_limit)
+    monkeypatch.setattr(service, "_retrieve_context", fake_retrieve_context)
+    monkeypatch.setattr(service, "_generate_ai_answer", fake_generate_ai_answer)
+
+    result = await service.create_chat_message(
+        CurrentUser(id=42, name="Siswa", email="siswa@example.com", role=UserRole.STUDENT),
+        chat_session.id,
+        "Buatkan dalam bentuk beberapa paragraf saja",
+    )
+
+    assert result["context_count"] == 1
+    assert result["answer"]["sender_type"] == MessageSenderType.AI
+
+
+def test_trim_chat_context_ai_turn_gets_higher_char_limit() -> None:
+    from app.integrations.ai.client import _MAX_CHARS_PER_AI_TURN, _MAX_CHARS_PER_STUDENT_TURN, GeminiAIClient
+
+    long_ai_message = "A" * 2000
+    long_student_message = "B" * 2000
+    chat_context = [
+        {"sender": "student", "message": long_student_message},
+        {"sender": "ai", "message": long_ai_message},
+    ]
+
+    result = GeminiAIClient._trim_chat_context(chat_context)
+
+    student_turn = next(t for t in result if t["role"] == "SISWA")
+    ai_turn = next(t for t in result if t["role"] == "ASISTEN")
+
+    assert len(student_turn["message"]) == _MAX_CHARS_PER_STUDENT_TURN
+    assert len(ai_turn["message"]) == _MAX_CHARS_PER_AI_TURN
+    assert _MAX_CHARS_PER_AI_TURN > _MAX_CHARS_PER_STUDENT_TURN
+
+
+def test_trim_chat_context_ai_turn_preserved_for_3_questions() -> None:
+    """Regression: AI question sets must not be truncated below their full length.
+
+    This is the root cause of the answer-checking hallucination bug:
+    3 multiple-choice questions are ~900 chars; if truncated to 400, the AI
+    cannot see questions 2 and 3 when asked to check student answers.
+    """
+    from app.integrations.ai.client import _MAX_CHARS_PER_AI_TURN, GeminiAIClient
+
+    # A realistic 3-question multiple-choice set (~900 chars)
+    three_questions = (
+        "1. Bagian dalam teks naratif yang berisi tentang munculnya masalah atau konflik "
+        "yang dialami oleh tokoh disebut dengan...\n"
+        "a. Orientasi\nb. Resolusi\nc. Komplikasi\nd. Deskripsi\n\n"
+        "2. Manakah pernyataan berikut yang paling tepat mengenai perbedaan antara teks naratif "
+        "dan teks deskriptif?\n"
+        "a. Teks naratif bertujuan melukiskan objek\n"
+        "b. Teks naratif memiliki struktur orientasi-komplikasi-resolusi\n"
+        "c. Teks naratif selalu menggunakan pola kalimat yang rinci\n"
+        "d. Teks naratif digunakan untuk laporan penelitian\n\n"
+        "3. Dalam struktur teks laporan, bagian yang berfungsi untuk mengenalkan objek "
+        "yang akan dilaporkan disebut dengan...\n"
+        "a. Deskripsi bagian\nb. Pernyataan umum (klasifikasi)\nc. Resolusi\nd. Orientasi"
+    )
+
+    assert len(three_questions) < _MAX_CHARS_PER_AI_TURN, (
+        "AI turn limit harus lebih besar dari panjang 3 soal pilihan ganda (sekitar 900 chars). "
+        f"Saat ini _MAX_CHARS_PER_AI_TURN={_MAX_CHARS_PER_AI_TURN}, panjang soal={len(three_questions)}"
+    )
+
+    chat_context = [{"sender": "ai", "message": three_questions}]
+    result = GeminiAIClient._trim_chat_context(chat_context)
+
+    assert len(result) == 1
+    # Pesan tidak dipotong — AI harus bisa melihat semua 3 soal
+    assert result[0]["message"] == three_questions

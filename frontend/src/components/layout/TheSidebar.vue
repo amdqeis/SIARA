@@ -1,5 +1,10 @@
 <template>
-  <aside class="sidebar" :class="{ 'sidebar--open': layoutStore.teacherSidebarOpen }">
+  <Transition name="sidebar-slide">
+    <aside
+      v-show="layoutStore.teacherSidebarOpen"
+      class="sidebar"
+      :class="{ 'sidebar--open': layoutStore.teacherSidebarOpen }"
+    >
     <!-- Logo -->
     <div class="sidebar-logo">
       <div class="logo-icon">
@@ -49,7 +54,8 @@
         </svg>
       </button>
     </div>
-  </aside>
+    </aside>
+  </Transition>
 </template>
 
 <script setup>
@@ -272,14 +278,65 @@ async function handleLogout() {
 
 @media (max-width: 768px) {
   .sidebar {
+    top: var(--header-height);
+    width: min(88vw, 280px);
+    min-width: min(88vw, 280px);
+    height: calc(100dvh - var(--header-height));
     transform: translateX(-100%);
+    padding: 14px 12px calc(6.5rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     box-shadow: none;
-    transition: transform var(--transition-normal);
+  }
+
+  .sidebar-logo {
+    padding: 0 8px 14px;
+  }
+
+  .sidebar-nav {
+    flex: 0 0 auto;
+    padding: 8px 4px 10px;
+  }
+
+  .nav-item {
+    padding: var(--space-3) 12px;
+  }
+
+  .sidebar-user {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    margin-top: 0;
+    padding: 12px 8px 0;
   }
 
   .sidebar.sidebar--open {
     transform: translateX(0);
     box-shadow: var(--shadow-xl);
+  }
+
+  .sidebar-slide-enter-active,
+  .sidebar-slide-leave-active {
+    transition: transform var(--transition-normal), box-shadow var(--transition-normal);
+  }
+
+  .sidebar.sidebar-slide-enter-from,
+  .sidebar.sidebar-slide-leave-to {
+    transform: translateX(-100%);
+    box-shadow: none;
+  }
+
+  .sidebar.sidebar-slide-enter-to,
+  .sidebar.sidebar-slide-leave-from {
+    transform: translateX(0);
+    box-shadow: var(--shadow-xl);
+  }
+}
+
+@media (min-width: 769px) {
+  .sidebar {
+    display: flex !important;
   }
 }
 </style>

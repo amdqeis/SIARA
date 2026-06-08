@@ -28,14 +28,21 @@
     </header>
 
     <!-- Backdrop for mobile drawer -->
-    <div 
-      v-if="layoutStore.studentSidebarOpen" 
-      class="student-sidebar-backdrop" 
-      @click="layoutStore.closeAll"
-    ></div>
+    <Transition name="sidebar-backdrop">
+      <div
+        v-if="layoutStore.studentSidebarOpen"
+        class="student-sidebar-backdrop"
+        @click="layoutStore.closeAll"
+      ></div>
+    </Transition>
 
     <!-- Sidebar -->
-    <aside class="sidebar" :class="{ 'sidebar--open': layoutStore.studentSidebarOpen }">
+    <Transition name="sidebar-slide">
+      <aside
+        v-show="layoutStore.studentSidebarOpen"
+        class="sidebar"
+        :class="{ 'sidebar--open': layoutStore.studentSidebarOpen }"
+      >
       <!-- Logo -->
       <div class="sidebar-logo">
         <div class="logo-icon">
@@ -169,7 +176,8 @@
           </svg>
         </button>
       </div>
-    </aside>
+      </aside>
+    </Transition>
 
     <!-- Main Content -->
     <main class="main-content">
@@ -370,6 +378,7 @@ async function handleLogout() {
 <style scoped>
 .student-shell {
   display: flex;
+  height: 100dvh;
   height: 100vh;
   overflow: hidden;
   background: var(--bg);
@@ -614,7 +623,7 @@ async function handleLogout() {
   top: 0;
   left: 0;
   right: 0;
-  z-index: 100;
+  z-index: 201;
 }
 
 .student-hamburger {
@@ -671,7 +680,16 @@ async function handleLogout() {
   background: rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(4px);
   z-index: 199;
-  animation: fadeIn 0.2s ease;
+}
+
+.sidebar-backdrop-enter-active,
+.sidebar-backdrop-leave-active {
+  transition: opacity var(--transition-fast);
+}
+
+.sidebar-backdrop-enter-from,
+.sidebar-backdrop-leave-to {
+  opacity: 0;
 }
 
 @media (max-width: 768px) {
@@ -684,15 +702,56 @@ async function handleLogout() {
   }
 
   .sidebar {
+    top: var(--header-height);
+    width: min(88vw, 320px);
+    min-width: min(88vw, 320px);
+    height: calc(100dvh - var(--header-height));
     position: fixed;
-    top: 0;
     left: 0;
-    bottom: 0;
-    height: 100vh;
     z-index: 200;
     transform: translateX(-100%);
-    transition: transform var(--transition-normal);
+    padding: 14px 12px calc(6.5rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     box-shadow: none;
+  }
+
+  .sidebar-logo {
+    padding: 0 8px 14px;
+  }
+
+  .btn-new-chat {
+    margin-bottom: 16px;
+    padding: 10px 14px;
+  }
+
+  .sidebar-nav {
+    gap: 2px;
+  }
+
+  .student-shell .sidebar-history-section {
+    flex: 0 0 auto;
+    margin: 12px -4px 0;
+    padding: 0 4px;
+    overflow: visible;
+  }
+
+  .student-shell .history-section-title {
+    padding: 4px 8px;
+    margin-bottom: 2px;
+  }
+
+  .student-shell .history-items {
+    gap: 2px;
+  }
+
+  .student-shell .sidebar-user {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    margin-top: 0;
+    padding: 12px 8px 0;
   }
 
   .sidebar.sidebar--open {
@@ -700,8 +759,35 @@ async function handleLogout() {
     box-shadow: var(--shadow-xl);
   }
 
+  .sidebar-slide-enter-active,
+  .sidebar-slide-leave-active {
+    transition: transform var(--transition-normal), box-shadow var(--transition-normal);
+  }
+
+  .sidebar.sidebar-slide-enter-from,
+  .sidebar.sidebar-slide-leave-to {
+    transform: translateX(-100%);
+    box-shadow: none;
+  }
+
+  .sidebar.sidebar-slide-enter-to,
+  .sidebar.sidebar-slide-leave-from {
+    transform: translateX(0);
+    box-shadow: var(--shadow-xl);
+  }
+
   .main-content {
     padding-top: 56px;
+  }
+}
+
+@media (min-width: 769px) {
+  .sidebar {
+    display: flex !important;
+  }
+
+  .student-sidebar-backdrop {
+    display: none !important;
   }
 }
 
