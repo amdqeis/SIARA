@@ -10,3 +10,5 @@ graphify-out/
 
 # Graphify - Source files to be added to graph (raw inputs)
 raw/
+
+node_modules/
