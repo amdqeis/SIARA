@@ -552,7 +552,8 @@ async function executeDelete() {
 
 .riwayat-page {
   padding: 32px 36px;
-  max-width: 1100px;
+  max-width: 1280px;
+  margin: 0 auto;
 }
 
 /* ============================

@@ -153,7 +153,6 @@ import { listStudentChatHistory } from '@/api/chatHistory'
 
 const router = useRouter()
 const authStore = useAuthStore()
-
 const isExpanded = ref(false)
 
 const student = computed(() => {
@@ -291,7 +290,8 @@ function goToChatHistory() {
 
 .dashboard {
   padding: 32px 36px;
-  max-width: 1100px;
+  max-width: 1280px;
+  margin: 0 auto;
 }
 
 /* Error Banner */

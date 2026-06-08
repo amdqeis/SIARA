@@ -768,7 +768,7 @@ async function scrollToBottom() {
 
 .input-box {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 10px;
   background: var(--bg);
   border: 1.5px solid var(--border);

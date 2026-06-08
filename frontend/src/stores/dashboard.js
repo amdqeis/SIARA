@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { getDashboard } from '@/api/dashboard'
+import { getDashboard, getAnalytics } from '@/api/dashboard'
 import { useAuthStore } from './auth'
 
 export const useDashboardStore = defineStore('dashboard', () => {
@@ -12,6 +12,11 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const chartPeriod = ref('7days')
   const loading = ref(false)
   const error = ref(null)
+
+  // Analytics state
+  const analytics = ref(null)
+  const analyticsLoading = ref(false)
+  const analyticsError = ref(null)
 
   async function fetchDashboard() {
     loading.value = true
@@ -39,6 +44,20 @@ export const useDashboardStore = defineStore('dashboard', () => {
     }
   }
 
+  async function fetchAnalytics(days = 7) {
+    analyticsLoading.value = true
+    analyticsError.value = null
+    try {
+      const data = await getAnalytics(days)
+      analytics.value = data
+    } catch (err) {
+      analyticsError.value = err.message
+      console.error('Analytics fetch failed:', err)
+    } finally {
+      analyticsLoading.value = false
+    }
+  }
+
   function setChartPeriod(period) {
     chartPeriod.value = period
     // Could re-fetch with different period param in the future
@@ -53,7 +72,12 @@ export const useDashboardStore = defineStore('dashboard', () => {
     chartPeriod,
     loading,
     error,
+    analytics,
+    analyticsLoading,
+    analyticsError,
     fetchDashboard,
+    fetchAnalytics,
     setChartPeriod
   }
 })
+
