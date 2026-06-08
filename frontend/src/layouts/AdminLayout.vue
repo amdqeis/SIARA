@@ -125,13 +125,6 @@
         </router-link>
       </nav>
 
-      <!-- System Status Badge -->
-      <div class="admin-system-status">
-        <div class="system-status-dot"></div>
-        <span>Status Sistem</span>
-        <div class="system-status-live"></div>
-      </div>
-
       <!-- Bottom Nav -->
       <div class="admin-bottom-nav">
         <button type="button" class="admin-bottom-link admin-bottom-link--disabled" id="admin-nav-settings" disabled title="Pengaturan belum tersedia">

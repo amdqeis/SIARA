@@ -81,41 +81,37 @@
       </div>
     </div>
 
-    <!-- Charts Row -->
-    <div class="charts-row">
-      <!-- Activity Chart -->
-      <div class="chart-card" id="card-daily-activity">
-        <div class="chart-card-header">
-          <div>
-            <div class="chart-card-title">Aktivitas Chat Harian</div>
-            <div class="chart-card-sub">Tren pertanyaan siswa dalam 7 hari terakhir</div>
+    <!-- Analytics Charts & Slotted Content -->
+    <DashboardCharts>
+      <!-- System Monitoring -->
+      <div class="monitoring-card chart-panel chart-animate chart-animate--delay-3" id="card-system-monitoring">
+        <div class="monitoring-header">
+          <span class="monitoring-title">Monitoring Sistem</span>
+          <div class="monitoring-badges">
+            <span class="badge-status badge-green">Pelatihan AI Aktif</span>
+            <span class="badge-status badge-teal">Sinkronisasi Database: Normal</span>
           </div>
-          <select class="chart-period-select" id="select-chart-period">
-            <option>7 Hari Terakhir</option>
-            <option>30 Hari Terakhir</option>
-            <option>Bulan Ini</option>
-          </select>
         </div>
-        <div class="chart-area">
-          <svg viewBox="0 0 540 160" preserveAspectRatio="none" class="chart-svg">
-            <defs>
-              <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#1a6b45" stop-opacity="0.18"/>
-                <stop offset="100%" stop-color="#1a6b45" stop-opacity="0"/>
-              </linearGradient>
-            </defs>
-            <path d="M0,130 L77,100 L154,90 L231,70 L308,80 L385,40 L462,55 L540,60" fill="none" stroke="#1a6b45" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M0,130 L77,100 L154,90 L231,70 L308,80 L385,40 L462,55 L540,60 L540,160 L0,160 Z" fill="url(#areaGrad)"/>
-            <circle cx="385" cy="40" r="5" fill="#1a6b45"/>
-          </svg>
-          <div class="chart-x-labels">
-            <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+        <div class="monitoring-list">
+          <div class="monitoring-item" v-for="event in monitoringEvents" :key="event.id" :id="`monitor-${event.id}`">
+            <div class="monitoring-icon" :class="`monitoring-icon--${event.type}`">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="16" x2="12" y2="12"/>
+                <line x1="12" y1="8" x2="12.01" y2="8"/>
+              </svg>
+            </div>
+            <div class="monitoring-info">
+              <div class="monitoring-event-title">{{ event.title }}</div>
+              <div class="monitoring-event-desc">{{ event.desc }}</div>
+            </div>
+            <div class="monitoring-time">Baru saja</div>
           </div>
         </div>
       </div>
 
       <!-- Active Subjects -->
-      <div class="subjects-card" id="card-active-subjects">
+      <div class="subjects-card chart-panel chart-animate chart-animate--delay-3" id="card-active-subjects">
         <div class="subjects-card-header">
           <span class="subjects-card-title">Mata Pelajaran Aktif</span>
           <a href="#" class="subjects-view-all">Lihat semua</a>
@@ -142,34 +138,7 @@
           Tambah Mata Pelajaran Baru
         </button>
       </div>
-    </div>
-
-    <!-- System Monitoring -->
-    <div class="monitoring-card" id="card-system-monitoring">
-      <div class="monitoring-header">
-        <span class="monitoring-title">Monitoring Sistem</span>
-        <div class="monitoring-badges">
-          <span class="badge-status badge-green">Pelatihan AI Aktif</span>
-          <span class="badge-status badge-teal">Sinkronisasi Database: Normal</span>
-        </div>
-      </div>
-      <div class="monitoring-list">
-        <div class="monitoring-item" v-for="event in monitoringEvents" :key="event.id" :id="`monitor-${event.id}`">
-          <div class="monitoring-icon" :class="`monitoring-icon--${event.type}`">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="12" y1="16" x2="12" y2="12"/>
-              <line x1="12" y1="8" x2="12.01" y2="8"/>
-            </svg>
-          </div>
-          <div class="monitoring-info">
-            <div class="monitoring-event-title">{{ event.title }}</div>
-            <div class="monitoring-event-desc">{{ event.desc }}</div>
-          </div>
-          <div class="monitoring-time">Baru saja</div>
-        </div>
-      </div>
-    </div>
+    </DashboardCharts>
   </div>
 </template>
 
@@ -177,6 +146,7 @@
 import { ref, onMounted } from 'vue'
 import { useDashboardStore } from '@/stores/dashboard'
 import { listSubjects, listAuditLogs } from '@/api/admin'
+import DashboardCharts from '@/components/dashboard/DashboardCharts.vue'
 
 const dashboardStore = useDashboardStore()
 
@@ -242,10 +212,10 @@ onMounted(async () => {
 
 <style scoped>
 .admin-page {
-  padding: 28px 32px;
+  padding: 20px 24px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
 }
 
 /* Header */
@@ -278,9 +248,9 @@ onMounted(async () => {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 20px;
+  padding: 14px 16px;
   display: flex;
-  gap: 14px;
+  gap: 12px;
   align-items: flex-start;
   position: relative;
   transition: box-shadow var(--transition), transform var(--transition);
@@ -310,8 +280,8 @@ onMounted(async () => {
 }
 
 .stat-card-icon {
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   border-radius: var(--radius-md);
   display: flex;
   align-items: center;
@@ -345,70 +315,21 @@ onMounted(async () => {
 .stat-badge-neutral { background: #f1f5f9; color: var(--text-secondary); }
 
 .stat-label { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
-.stat-value { font-size: 26px; font-weight: 700; color: var(--text-primary); }
+.stat-value { font-size: 22px; font-weight: 700; color: var(--text-primary); }
 .stat-label-dark { font-size: 12px; color: rgba(255,255,255,0.75); }
-.stat-value-dark { font-size: 26px; font-weight: 700; color: white; }
+.stat-value-dark { font-size: 22px; font-weight: 700; color: white; }
 .stat-desc-dark { font-size: 11px; color: rgba(255,255,255,0.6); }
-
-/* Charts Row */
-.charts-row {
-  display: grid;
-  grid-template-columns: 1fr 300px;
-  gap: 16px;
-}
-
-.chart-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-}
-
-.chart-card-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 20px;
-}
-
-.chart-card-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
-.chart-card-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
-
-.chart-period-select {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 6px 10px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-family: 'Inter', sans-serif;
-  cursor: pointer;
-}
-
-.chart-area { display: flex; flex-direction: column; gap: 8px; }
-
-.chart-svg {
-  width: 100%;
-  height: 160px;
-}
-
-.chart-x-labels {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--text-muted);
-  padding: 0 2px;
-}
 
 /* Subjects Card */
 .subjects-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 22px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  grid-column: span 1;
 }
 
 .subjects-card-header {
@@ -427,7 +348,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px;
+  padding: 6px 8px;
   border-radius: var(--radius-sm);
   transition: background var(--transition);
   cursor: pointer;
@@ -492,7 +413,8 @@ onMounted(async () => {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 22px;
+  padding: 16px 18px;
+  grid-column: span 2;
 }
 
 .monitoring-header {
@@ -522,7 +444,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 0;
+  padding: 10px 0;
   border-bottom: 1px solid var(--border-light);
 }
 
@@ -550,14 +472,56 @@ onMounted(async () => {
 .monitoring-event-desc { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; }
 .monitoring-time { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 
-/* Responsive */
-@media (max-width: 1100px) {
-  .stats-grid { grid-template-columns: repeat(2, 1fr); }
-  .charts-row { grid-template-columns: 1fr; }
+/* Entrance Animation for slotted elements */
+.chart-panel {
+  opacity: 0;
+  transform: translateY(24px) scale(0.97);
 }
 
-@media (max-width: 700px) {
+.chart-animate {
+  animation: chartEntrance 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.chart-animate--delay-3 {
+  animation-delay: 0.36s;
+}
+
+@keyframes chartEntrance {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-panel {
+    opacity: 1;
+    transform: none;
+  }
+  .chart-animate {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Responsive */
+@media (max-width: 1200px) {
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .monitoring-card {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 768px) {
   .admin-page { padding: 16px; }
   .stats-grid { grid-template-columns: 1fr; }
+  .monitoring-card {
+    grid-column: span 1;
+  }
 }
 </style>
