@@ -297,10 +297,108 @@ function setInitialAIWelcome() {
 
 function formatMessage(text) {
   if (!text) return ''
+
+  let html = text
+
+  // ── Step 1: Strip LaTeX notation (fallback if AI still uses $...$) ──
+  // Convert LaTeX commands to Unicode BEFORE stripping dollar signs
+  html = html.replace(/\\times/g, '×')
+  html = html.replace(/\\div/g, '÷')
+  html = html.replace(/\\cdot/g, '·')
+  html = html.replace(/\\pi/g, 'π')
+  html = html.replace(/\\geq/g, '≥')
+  html = html.replace(/\\leq/g, '≤')
+  html = html.replace(/\\neq/g, '≠')
+  html = html.replace(/\\approx/g, '≈')
+  html = html.replace(/\\pm/g, '±')
+  html = html.replace(/\\infty/g, '∞')
+  html = html.replace(/\\sqrt\{([^}]*)\}/g, '√($1)')
+  html = html.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2')
+  // Strip display-math $$...$$ first (greedy-safe via non-greedy match)
+  html = html.replace(/\$\$([\s\S]*?)\$\$/g, '$1')
+  // Strip inline-math $...$
+  html = html.replace(/\$([^\$\n]+?)\$/g, '$1')
+  // Clean leftover LaTeX braces from ^{} and _{}
+  html = html.replace(/\^\{([^}]*)\}/g, '$1')
+  html = html.replace(/_\{([^}]*)\}/g, '$1')
+
+  // ── Step 2: Process block-level elements line by line ──
+  const lines = html.split('\n')
+  const outputLines = []
+  let inOl = false
+  let inUl = false
+
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i]
+
+    // Horizontal rule
+    if (/^---+\s*$/.test(line.trim())) {
+      if (inOl) { outputLines.push('</ol>'); inOl = false }
+      if (inUl) { outputLines.push('</ul>'); inUl = false }
+      outputLines.push('<hr class="msg-hr"/>')
+      continue
+    }
+
+    // Headings (### , ## , #)
+    const headingMatch = line.match(/^(#{1,4})\s+(.+)$/)
+    if (headingMatch) {
+      if (inOl) { outputLines.push('</ol>'); inOl = false }
+      if (inUl) { outputLines.push('</ul>'); inUl = false }
+      const level = headingMatch[1].length
+      const headingText = formatInline(headingMatch[2])
+      outputLines.push(`<h${level} class="msg-h${level}">${headingText}</h${level}>`)
+      continue
+    }
+
+    // Ordered list (1. , 2. , etc.)
+    const olMatch = line.match(/^(\d+)\.\s+(.+)$/)
+    if (olMatch) {
+      if (inUl) { outputLines.push('</ul>'); inUl = false }
+      if (!inOl) { outputLines.push('<ol class="msg-ol">'); inOl = true }
+      outputLines.push(`<li>${formatInline(olMatch[2])}</li>`)
+      continue
+    }
+
+    // Unordered list (- item or * item)
+    const ulMatch = line.match(/^[-*]\s+(.+)$/)
+    if (ulMatch) {
+      if (inOl) { outputLines.push('</ol>'); inOl = false }
+      if (!inUl) { outputLines.push('<ul class="msg-ul">'); inUl = true }
+      outputLines.push(`<li>${formatInline(ulMatch[1])}</li>`)
+      continue
+    }
+
+    // Regular line — close any open lists
+    if (inOl && line.trim() === '') { outputLines.push('</ol>'); inOl = false }
+    if (inUl && line.trim() === '') { outputLines.push('</ul>'); inUl = false }
+
+    // Empty line = paragraph break
+    if (line.trim() === '') {
+      outputLines.push('<div class="msg-spacer"></div>')
+    } else {
+      outputLines.push(formatInline(line))
+    }
+  }
+
+  // Close any dangling lists
+  if (inOl) outputLines.push('</ol>')
+  if (inUl) outputLines.push('</ul>')
+
+  return outputLines.join('<br/>')
+    // Clean up double breaks around block elements
+    .replace(/<br\/>\s*<(h[1-4]|hr|ol|ul|\/ol|\/ul|div)/g, '<$1')
+    .replace(/<\/(h[1-4]|ol|ul|div)>\s*<br\/>/g, '</$1>')
+}
+
+/** Format inline elements: bold, italic, inline code */
+function formatInline(text) {
   return text
+    // Inline code `...`
+    .replace(/`([^`]+?)`/g, '<code class="msg-code">$1</code>')
+    // Bold **...**
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\n\n/g, '</p><p style="margin-top:10px">')
-    .replace(/\n/g, '<br/>')
+    // Italic *...* (but not inside already-processed tags)
+    .replace(/(?<!\w)\*([^\*]+?)\*(?!\w)/g, '<em>$1</em>')
 }
 
 async function selectSubject(id) {
@@ -623,6 +721,64 @@ async function scrollToBottom() {
 
 .message-text :deep(strong) {
   font-weight: 700;
+}
+
+.message-text :deep(em) {
+  font-style: italic;
+}
+
+.message-text :deep(.msg-h1),
+.message-text :deep(.msg-h2),
+.message-text :deep(.msg-h3),
+.message-text :deep(.msg-h4) {
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 10px 0 4px;
+  line-height: 1.4;
+}
+
+.message-text :deep(.msg-h1) { font-size: 1.2em; }
+.message-text :deep(.msg-h2) { font-size: 1.1em; }
+.message-text :deep(.msg-h3) { font-size: 1.0em; }
+.message-text :deep(.msg-h4) { font-size: 0.95em; }
+
+.message-text :deep(.msg-hr) {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 10px 0;
+}
+
+.message-text :deep(.msg-ol),
+.message-text :deep(.msg-ul) {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.message-text :deep(.msg-ol) {
+  list-style-type: decimal;
+}
+
+.message-text :deep(.msg-ul) {
+  list-style-type: disc;
+}
+
+.message-text :deep(.msg-ol li),
+.message-text :deep(.msg-ul li) {
+  margin: 3px 0;
+  line-height: 1.6;
+}
+
+.message-text :deep(.msg-code) {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 1.5px 5px;
+  border-radius: 4px;
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-size: 0.9em;
+  color: var(--text-primary);
+}
+
+.message-text :deep(.msg-spacer) {
+  height: 10px;
 }
 
 /* Typing indicator */
