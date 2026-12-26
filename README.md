@@ -1,6 +1,6 @@
-# Learning Arrafi - Frontend
+# SIARA — Sistem Arrafi Cerdas
 
-Repositori ini berisi kode sumber frontend untuk aplikasi **Chatbot Pembelajaran Sekolah "Learning Arrafi"**. Frontend dibangun menggunakan **Vue.js 3** dengan **Vite**, **Vue Router**, dan **Pinia** (State Management).
+Repositori ini berisi kode sumber frontend untuk aplikasi **SIARA (Sistem Arrafi Cerdas)**, aplikasi chatbot pembelajaran sekolah. Frontend dibangun menggunakan **Vue.js 3** dengan **Vite**, **Vue Router**, dan **Pinia** (State Management).
 
 ## Prasyarat (Prerequisites)
 
@@ -24,8 +24,8 @@ Langkah-langkah di bawah ini secara umum sama untuk sistem operasi Windows maupu
 Jalankan perintah berikut untuk mengunduh kode sumber proyek:
 ```bash
 # Pastikan Anda mengganti URL di bawah dengan URL repositori Git proyek ini
-git clone https://github.com/amdqeis/LearningArrafi.git
-cd LearningArrafi
+git clone https://github.com/amdqeis/SIARA.git
+cd SIARA
 ```
 
 ### 3. Masuk ke Direktori Frontend
@@ -86,4 +86,4 @@ Untuk menjaga agar pengerjaan bersama tim tetap rapi dan *scalable*, struktur ut
 ### Bagi Pengguna macOS
 - Jika saat menjalankan `npm install` Anda mendapati *error permission* (seperti `EACCES`), hindari penggunaan perintah `sudo npm install`. Solusi terbaik adalah mengubah kepemilikan folder *npm* atau menginstal Node.js menggunakan *Node Version Manager (NVM)*.
 
-Semoga berhasil! Mari bangun *Learning Arrafi* bersama.
+Semoga berhasil! Mari bangun *SIARA (Sistem Arrafi Cerdas)* bersama.
