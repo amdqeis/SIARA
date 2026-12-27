@@ -5,6 +5,12 @@
 # Re-install with: npx uipro-cli init --ai antigravity
 .agent/
 
+AGENTS.md
+CLAUDE.md
+memori.md
+.DS_Store
+backend/.venv/
+
 # Graphify - Knowledge graph output (generated locally, do not push)
 graphify-out/
 
