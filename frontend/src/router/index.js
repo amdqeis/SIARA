@@ -1,5 +1,10 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { applyRouteSeo } from '@/utils/seo'
+
+const DEFAULT_TITLE = 'SIARA — Learning Arrafi | Platform Pembelajaran Sekolah Berbasis AI'
+const DEFAULT_DESCRIPTION =
+  "SIARA (Sistem Arrafi Cerdas / Learning Arrafi) adalah platform pembelajaran berbasis AI di SMP Ar-Rafi' Drajat dengan manajemen modul ajar, asisten tanya jawab siswa, dan pemantauan akademik."
 
 const routes = [
   // Login page
@@ -162,13 +167,6 @@ const router = createRouter({
 
 // Navigation Guard
 router.beforeEach((to, from, next) => {
-  // Set document title
-  if (to.meta?.title) {
-    document.title = to.meta.title.includes('—') ? to.meta.title : `${to.meta.title} - Learning Arrafi`
-  } else {
-    document.title = 'Learning Arrafi'
-  }
-
   const authStore = useAuthStore()
   const isAuthenticated = authStore.isAuthenticated
   const userRole = authStore.userRole
@@ -201,6 +199,28 @@ router.beforeEach((to, from, next) => {
   }
 
   next()
+})
+
+router.afterEach((to, _from, failure) => {
+  if (failure) return
+  if (to.name === 'Login') {
+    applyRouteSeo({
+      title: DEFAULT_TITLE,
+      description: DEFAULT_DESCRIPTION,
+      canonicalPath: '/login',
+      robots: 'index, follow'
+    })
+    return
+  }
+  const title = to.meta?.title
+    ? (to.meta.title.includes('—') ? to.meta.title : `${to.meta.title} — Learning Arrafi`)
+    : 'Learning Arrafi'
+  applyRouteSeo({
+    title,
+    description: DEFAULT_DESCRIPTION,
+    canonicalPath: to.path,
+    robots: 'noindex, nofollow'
+  })
 })
 
 export default router
